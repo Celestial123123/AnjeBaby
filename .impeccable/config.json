@@ -1,0 +1,26 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "dark-glow",
+        "value": "*",
+        "files": [
+          "1year.html"
+        ],
+        "createdAt": "2026-11-26T18:16:58.952Z",
+        "reason": "lit paper lanterns and a bouquet glow are a literal light source, chosen by the assistant for the lantern chapter; user has not objected"
+      },
+      {
+        "rule": "kicker-above-heading",
+        "value": "*",
+        "files": [
+          "1year.html"
+        ],
+        "createdAt": "2026-11-27T16:07:55.687Z",
+        "reason": "the small CHAPTER n label above each chapter title is a storybook chapter-heading convention; the user has seen it in the page on screen across many revisions and kept it, but did not explicitly confirm it"
+      }
+    ]
+  }
+}

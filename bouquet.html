@@ -28,6 +28,7 @@ body {
 
 canvas { display: block; max-width: 100vw; touch-action: pan-y; cursor: grab; }
 canvas.drag { cursor: grabbing; }
+.embed .back, .embed .hint { display: none; }
 
 .back {
   position: fixed;
@@ -55,6 +56,7 @@ canvas.drag { cursor: grabbing; }
 </style>
 </head>
 <body>
+<script>if (/[?&]embed/.test(location.search)) document.documentElement.className = 'embed';</script>
 
 <a class="back" href="index.html">&larr; Back</a>
 <canvas id="art" role="img" aria-label="A round bouquet of red and pink roses drawn out of letters, slowly turning, with petals falling and the words: for you, sayangg"></canvas>
