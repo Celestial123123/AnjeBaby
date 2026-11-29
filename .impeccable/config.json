@@ -29,6 +29,21 @@
         ],
         "createdAt": "2026-11-28T18:53:23.155Z",
         "reason": "ASCII-art cup (.order .cup) needs 1.18 line-height so the drawing's rows connect; it is a drawing, not body text. Decided by Claude, not user-confirmed."
+      },
+      {
+        "rule": "overused-font",
+        "value": "plus jakarta sans",
+        "createdAt": "2026-11-29T02:30:54.879Z",
+        "reason": "Same body face as the rest of the hub and rose.html; consistency with the existing site is intentional. Decided by Claude, not user-confirmed."
+      },
+      {
+        "rule": "pulsing-dot",
+        "value": "*",
+        "files": [
+          "stars.html"
+        ],
+        "createdAt": "2026-11-29T02:30:55.034Z",
+        "reason": "The pulsing lights are the stars and the breathing guide, literal motion, not status indicators. Decided by Claude, not user-confirmed."
       }
     ]
   }
