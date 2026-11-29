@@ -20,6 +20,15 @@
         ],
         "createdAt": "2026-11-27T16:07:55.687Z",
         "reason": "the small CHAPTER n label above each chapter title is a storybook chapter-heading convention; the user has seen it in the page on screen across many revisions and kept it, but did not explicitly confirm it"
+      },
+      {
+        "rule": "tight-leading",
+        "value": "*",
+        "files": [
+          "rose.html"
+        ],
+        "createdAt": "2026-11-28T18:53:23.155Z",
+        "reason": "ASCII-art cup (.order .cup) needs 1.18 line-height so the drawing's rows connect; it is a drawing, not body text. Decided by Claude, not user-confirmed."
       }
     ]
   }
