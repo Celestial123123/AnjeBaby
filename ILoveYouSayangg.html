@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>I Love You Sayangg</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; overflow: hidden; background: #140a10; }
+  body { color: #f6e7d7; -webkit-tap-highlight-color: transparent; }
+  body.done { cursor: pointer; }
+  #scene { position: absolute; left: 0; top: 0; pointer-events: none; }
+  .mini {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .5s ease, left 1.4s cubic-bezier(.22, 1, .36, 1), top 1.4s cubic-bezier(.22, 1, .36, 1);
+  }
+  .paper {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    opacity: 0;
+    text-shadow: 1px 1px 0 #6b4a40, 2px 2px 0 #3d2428;
+    transition: opacity .6s ease;
+    cursor: auto;
+  }
+  .paper pre {
+    font-family: Consolas, Menlo, "DejaVu Sans Mono", "Courier New", monospace;
+    line-height: 1.2;
+    white-space: pre;
+  }
+  /* Only the writing scrolls. The top and bottom of the paper stay put. */
+  .paper .scroll {
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    scrollbar-width: none;
+  }
+  .paper .scroll::-webkit-scrollbar { display: none; }
+  .on { opacity: 1; }
+  .still { transition: none; }
+  #open {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    background: none;
+    border: 0;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+  #open:focus-visible { outline: 2px dashed #ff9db4; outline-offset: 6px; }
+  #open[hidden] { display: none; }
+  #hint {
+    position: absolute;
+    width: 100%;
+    bottom: max(4px, env(safe-area-inset-bottom));
+    text-align: center;
+    font: 12px Consolas, Menlo, monospace;
+    color: #b98a99;
+    opacity: 0;
+    transition: opacity .8s ease;
+  }
+  #hint.on { opacity: 1; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  @media (prefers-reduced-motion: reduce) {
+    .mini, .paper, #hint { transition: none; }
+  }
+</style>
+</head>
+<body>
+<div id="stage" aria-hidden="true"></div>
+<button id="open" type="button" aria-label="Open the letter" hidden></button>
+<div id="hint"></div>
+<p class="sr" id="reader"></p>
+
+<script>
+// ---- The letter in the middle. Edit these lines freely. ----
+const LETTER = [
+  "Sayangg,",
+  "",
+  "I know you love long letters, so I am going to take my time with this one. Make yourself comfy, okie?",
+  "",
+  "I know things are not looking so great right now. I know everything seems bleak. I heard you when you said you dont want a relationship anymore. It hurt so much, and I am not going to pretend it didnt. I am not writing this to argue with you or to tell you how you feel. I am writing because there is so much in my heart, and I want you to have all of it.",
+  "",
+  "We have spent the last year together, and I have never been happier sayangg. A whole year. So many mornings, so many nights, so many silly little moments that probably looked like nothing to anyone else but to me they were everything.",
+  "",
+  "Every day starts with you. Good morning sayangg is the first thing I say, and it is the part of the day I look forward to the most. It is such a small thing, just a few words, but it means my day has you in it.",
+  "",
+  "I think about KLIA. I remember not wanting that day to end. I still think about it a lot, and if I could go back and pick one day to live again, I know which one I would pick.",
+  "",
+  "I think about all the games we played. The blackjack game where we could die, which was so much fun. The spelling game where we started flirting with each other right in the middle of it. All that grinding until we finally got to diamond sayangg, both of us. I am so proud of us sayangg. And us matching in Roblox, because of course we had to match. Even the jolly little fucker skin you have, its really \"you\" if that makes sense.",
+  "",
+  "Do you know what I realised? It was never really about the games. I could be doing the most boring thing in the world and I would still be happy, as long as I was doing it with you. You make ordinary things feel like something I want to remember.",
+  "",
+  "I want to still have you in my life. As my girlfriend, and in the future, my wife. When I picture my future, I am not picturing a big fancy life. I am picturing coming home from work, tired, opening the door, and finding you still sleeping with our two cats my love. And I wont be mad. I wont be annoyed. I will probably just stand there for a bit and think about how lucky I am. Then I will try very hard not to wake any of you up, and the cats will ruin it anyway.",
+  "",
+  "I wont get upset that there is no food on the table. I will handle it okie? We can order something, or I can cook for us my love. You dont have to cook. You dont have to clean. You dont have to do anything to deserve being there. I am not looking for someone to take care of everything for me. I am looking for you.",
+  "",
+  "I know some days are really heavy. Some days even small things feel like too much. On those days you dont have to be funny, or cheerful, or okay. You dont have to have an explanation ready. You can just be tired. I would still want to be there.",
+  "",
+  "If something has been weighing on you, I want to understand it. If it is something I did, or something I didnt do, I want to hear that too. Even if it is hard to hear. I will listen without interrupting and without trying to win. I would much rather know than guess.",
+  "",
+  "I cannot promise that I will be perfect. I will probably still say silly things and get things wrong sometimes. But I can promise that I will try, that I will keep learning you, and that when something is wrong I want to sit down and work on it with you, not against you.",
+  "",
+  "I know things can look like they will never change when you are right in the middle of them. But I believe everything can get better sayangg. Not all at once, and maybe not quickly. Slowly, one good morning at a time. If you want to try, we will get through this together, and you wont have to do the hard parts alone.",
+  "",
+  "And you dont have to answer me today. You dont have to reply with a long letter back. Read it, close it, read it again later if you want. Take all the time you need. I would rather have your honest answer than a rushed one.",
+  "",
+  "Whatever you are feeling right now, I want you to know that this year was very real to me. Every part of it. You have given me so many reasons to smile, and I am thankful for you, truly. Nobody can take that away.",
+  "",
+  "I love you and only you, and I mean it. I dont want anyone else in my life. I love your voice, I love the way we play together, I love being your person, and I love that I get to call you sayangg.",
+  "",
+  "I will be in our Discord server whenever you feel like talking. No pressure and no guilt. Just me, happy to hear from you.",
+  "",
+  "Please eat something, drink some water, and get some rest okie? Give Chiko and Bubu a little pat from me.",
+  "",
+  "I love you so so so muchh my love.",
+  "",
+  "Yours, always"
+];
+
+// ---- A tiny 3D engine that draws with text characters ----
+// Shapes are triangles. Each text cell keeps the nearest one (z-buffer),
+// and its light level picks both the character and the colour.
+const RAMP = ".,:-=+*oxm#%&@";
+const ROSE = 0, LEAF = 1, PAPER = 2;
+const COLOURS = [
+  [[92, 10, 38], [222, 48, 92], [255, 196, 206]],
+  [[24, 58, 36], [76, 138, 82], [184, 222, 150]],
+  [[96, 66, 58], [196, 160, 132], [255, 240, 212]]
+].map(([dark, mid, light]) => Array.from({ length: 24 }, (_, i) => {
+  const t = i / 23;
+  const [a, b, k] = t < .55 ? [dark, mid, t / .55] : [mid, light, (t - .55) / .45];
+  return "rgb(" + a.map((v, j) => Math.round(v + (b[j] - v) * k)).join(",") + ")";
+}));
+
+const clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
+const mix = (a, b, t) => a + (b - a) * t;
+const ease = t => { t = clamp(t); return t * t * (3 - 2 * t); };
+
+function makeGrid(width, height, font) {
+  const cw = font * .6, ch = font;
+  const cols = Math.ceil(width / cw), rows = Math.ceil(height / ch);
+  return {
+    font, cw, ch, cols, rows,
+    depth: new Float32Array(cols * rows),
+    light: new Float32Array(cols * rows),
+    mat: new Uint8Array(cols * rows),
+    used: new Uint8Array(cols * rows)
+  };
+}
+
+// view: { x, y: screen centre in px, unit: px per world unit, rx, ry: rotation }
+function project(p, view, grid) {
+  const cy = Math.cos(view.ry), sy = Math.sin(view.ry);
+  const cx = Math.cos(view.rx), sx = Math.sin(view.rx);
+  const x = p[0] * cy + p[2] * sy, z1 = p[2] * cy - p[0] * sy;
+  const y = p[1] * cx - z1 * sx, z = p[1] * sx + z1 * cx;
+  const f = 7 / (7 - z);
+  return {
+    x, y, z,
+    col: (view.x + x * f * view.unit) / grid.cw - .5,
+    row: (view.y - y * f * view.unit) / grid.ch - .5,
+    tone: p[3]
+  };
+}
+
+function plot(grid, i, z, light, mat) {
+  if (grid.used[i] && z < grid.depth[i]) return;
+  grid.used[i] = 1;
+  grid.depth[i] = z;
+  grid.light[i] = clamp(light);
+  grid.mat[i] = mat;
+}
+
+function triangle(grid, view, tri) {
+  const a = project(tri.p[0], view, grid), b = project(tri.p[1], view, grid), c = project(tri.p[2], view, grid);
+  const ux = b.x - a.x, uy = b.y - a.y, uz = b.z - a.z;
+  const vx = c.x - a.x, vy = c.y - a.y, vz = c.z - a.z;
+  const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+  const len = Math.hypot(nx, ny, nz) || 1;
+  // Light from the upper left. Both sides of a petal are lit.
+  const side = nz < 0 ? -1 : 1;
+  const lambert = Math.max(0, side * (-.5 * nx + .62 * ny + .6 * nz) / len);
+  const d = (b.row - c.row) * (a.col - c.col) + (c.col - b.col) * (a.row - c.row);
+  if (Math.abs(d) < 1e-6) return;
+  const x0 = Math.max(0, Math.ceil(Math.min(a.col, b.col, c.col)));
+  const x1 = Math.min(grid.cols - 1, Math.floor(Math.max(a.col, b.col, c.col)));
+  const y0 = Math.max(0, Math.ceil(Math.min(a.row, b.row, c.row)));
+  const y1 = Math.min(grid.rows - 1, Math.floor(Math.max(a.row, b.row, c.row)));
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      const u = ((b.row - c.row) * (x - c.col) + (c.col - b.col) * (y - c.row)) / d;
+      const v = ((c.row - a.row) * (x - c.col) + (a.col - c.col) * (y - c.row)) / d;
+      const w = 1 - u - v;
+      if (u < -.001 || v < -.001 || w < -.001) continue;
+      const tone = u * a.tone + v * b.tone + w * c.tone;
+      plot(grid, y * grid.cols + x, u * a.z + v * b.z + w * c.z, tone + lambert * .42 - .2, tri.mat);
+    }
+  }
+}
+
+function line(grid, view, seg) {
+  const a = project(seg.p[0], view, grid), b = project(seg.p[1], view, grid);
+  const steps = Math.ceil(Math.max(Math.abs(b.col - a.col), Math.abs(b.row - a.row))) + 1;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const x = Math.round(mix(a.col, b.col, t)), y = Math.round(mix(a.row, b.row, t));
+    if (x < 0 || y < 0 || x >= grid.cols || y >= grid.rows) continue;
+    plot(grid, y * grid.cols + x, mix(a.z, b.z, t) + .03, seg.p[0][3], seg.mat);
+  }
+}
+
+// Each layer is painted over the ones before it, with its own depth test.
+function draw(ctx, grid, layers) {
+  grid.used.fill(0);
+  const shown = new Int16Array(grid.cols * grid.rows).fill(-1);
+  for (const { shape, view } of layers) {
+    grid.used.fill(0);
+    shape.tris.forEach(t => triangle(grid, view, t));
+    shape.lines.forEach(s => line(grid, view, s));
+    for (let i = 0; i < shown.length; i++) {
+      if (!grid.used[i]) continue;
+      let light = grid.light[i];
+      // A cell just behind a nearer edge sits in its shadow. This separates the petals.
+      if (grid.mat[i] !== PAPER) {
+        for (const j of [i - 1, i + 1, i - grid.cols, i + grid.cols]) {
+          if (grid.used[j] && grid.depth[j] - grid.depth[i] > .055) { light *= .45; break; }
+        }
+      }
+      shown[i] = grid.mat[i] * 32 + Math.round(light * 23);
+    }
+  }
+  ctx.font = "bold " + grid.font * 1.08 + "px Consolas, Menlo, monospace";
+  ctx.textBaseline = "top";
+  for (let i = 0; i < shown.length; i++) {
+    if (shown[i] < 0) continue;
+    const mat = shown[i] >> 5;
+    let level = shown[i] & 31, pick = level / 23;
+    // Tiny roses need brighter, heavier characters to stay visible.
+    if (grid.small) { level = Math.round(6 + level * 17 / 23); pick = .45 + pick * .55; }
+    ctx.fillStyle = COLOURS[mat][level];
+    ctx.fillText(RAMP[Math.round(pick * (RAMP.length - 1))],
+      (i % grid.cols) * grid.cw, Math.floor(i / grid.cols) * grid.ch);
+  }
+}
+
+function canvas(width, height) {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const el = document.createElement("canvas");
+  el.width = Math.round(width * dpr);
+  el.height = Math.round(height * dpr);
+  el.style.width = width + "px";
+  el.style.height = height + "px";
+  const ctx = el.getContext("2d");
+  ctx.scale(dpr, dpr);
+  return { el, ctx, width, height };
+}
+
+// ---- Shapes ----
+// A point is [x, y, z, tone].
+function sheet(shape, mat, us, vs, point) {
+  const pts = us.map(u => vs.map(v => point(u, v)));
+  for (let i = 0; i < us.length - 1; i++) {
+    for (let j = 0; j < vs.length - 1; j++) {
+      shape.tris.push({ mat, p: [pts[i][j], pts[i + 1][j], pts[i + 1][j + 1]] });
+      shape.tris.push({ mat, p: [pts[i][j], pts[i + 1][j + 1], pts[i][j + 1]] });
+    }
+  }
+}
+
+const ALONG = [0, .2, .38, .55, .7, .82, .9, .95, 1];
+const ACROSS = [-1, -.9, -.6, -.3, 0, .3, .6, .9, 1];
+
+// open: 0 is a tight bud, 1 is a full bloom.
+function rose(open, withStem) {
+  const shape = { tris: [], lines: [] };
+  const petals = 15;
+  for (let n = 0; n < petals; n++) {
+    const p = n / (petals - 1);              // 0 = innermost, 1 = outermost
+    const base = n * 2.39996;                // golden angle, so petals overlap
+    const length = (.58 + .52 * p) * (1 + .08 * Math.sin(n * 5));
+    const lean = mix(.04 + .1 * p, mix(.08, 1.2, p), ease(open * (.45 + .55 * p)));
+    // Walk up the petal: out from the base, cupping in, with the tip curling out.
+    const spine = [];
+    let r = .025 + .06 * p, y = -.36 - .05 * p, last = 0;
+    for (const u of ALONG) {
+      const m = (u + last) / 2;
+      const angle = lean + 1.25 * (1 - m) ** 2 - .6 * m * m * (1 - .6 * open * p) + 1.7 * open * p * m ** 6;
+      r += Math.sin(angle) * length * (u - last);
+      y += Math.cos(angle) * length * (u - last);
+      spine.push([r, y]);
+      last = u;
+    }
+    const wide = mix(2.3, .78, p);
+    sheet(shape, ROSE, ALONG, ACROSS, (u, v) => {
+      const [sr, sy] = spine[ALONG.indexOf(u)];
+      const taper = Math.min(1, .35 + u * 1.5) * (u > .7 ? Math.sqrt(1 - ((u - .7) / .3) ** 2 * .9) : 1);
+      const a = base + v * wide * taper;
+      const rr = sr * (1 + .07 * v);
+      const rim = u > .96 ? .34 : Math.abs(v) > .96 ? .16 : 0;
+      return [rr * Math.cos(a), sy - .08 * v * v * u, rr * Math.sin(a),
+        .23 + .32 * u ** 1.4 + .05 * p + rim];
+    });
+  }
+  // Sepals
+  for (let k = 0; k < 5; k++) {
+    const a = k * Math.PI * 2 / 5 + .3;
+    sheet(shape, LEAF, [0, .35, .7, 1], [-1, 0, 1], (u, v) => {
+      const r = .06 + .85 * u, w = v * .2 * (1 - u);
+      return [r * Math.cos(a) - w * Math.sin(a), -.42 + .25 * u - .5 * u * u,
+        r * Math.sin(a) + w * Math.cos(a), .45 + .25 * u];
+    });
+  }
+  if (!withStem) return shape;
+  const bend = u => .22 * Math.sin(u * 2.6);
+  sheet(shape, LEAF, [0, .2, .4, .6, .8, 1], [0, 1, 2, 3, 4, 5, 6], (u, v) => {
+    const a = v * Math.PI / 3;
+    return [bend(u) + .055 * Math.cos(a), -.4 - 1.55 * u, .055 * Math.sin(a), .5];
+  });
+  for (const [at, dir] of [[.42, 1], [.68, -1]]) {
+    sheet(shape, LEAF, [0, .2, .4, .6, .8, 1], [-1, -.5, 0, .5, 1], (u, v) => {
+      const w = .27 * Math.sin(Math.PI * Math.min(.97, u * .92 + .04)) * v;
+      return [bend(at) + dir * .85 * u, -.4 - 1.55 * at + .4 * u - .2 * u * u - Math.abs(w) * .3,
+        w, v === 0 ? .85 : .5 + .15 * u];
+    });
+  }
+  return shape;
+}
+
+// flap: 0 is sealed, PI is fully open. Returned as back and front layers,
+// so the rose can rise out from between them.
+function envelope(flap) {
+  const W = 1.5, H = .95, D = .14;
+  const back = { tris: [], lines: [] }, front = { tris: [], lines: [] };
+  const tri = (shape, mat, tone, a, b, c) =>
+    shape.tris.push({ mat, p: [a, b, c].map(q => [q[0], q[1], q[2], tone]) });
+  const edge = (shape, a, b) =>
+    shape.lines.push({ mat: PAPER, p: [a, b].map(q => [q[0], q[1], q[2], 1]) });
+  const outline = (shape, ...pts) => pts.forEach((q, i) => edge(shape, q, pts[(i + 1) % pts.length]));
+
+  const bTL = [-W, H, -D], bTR = [W, H, -D], bBL = [-W, -H, -D], bBR = [W, -H, -D];
+  const TL = [-W, H, D], TR = [W, H, D], BL = [-W, -H, D], BR = [W, -H, D], C = [0, -.08, D];
+  tri(back, PAPER, .16, bTL, bTR, bBR);
+  tri(back, PAPER, .16, bTL, bBR, bBL);
+  outline(back, bTL, bTR, bBR, bBL);
+
+  tri(front, PAPER, .5, TL, C, BL);
+  tri(front, PAPER, .42, TR, BR, C);
+  tri(front, PAPER, .66, BL, C, BR);
+  outline(front, TL, C, BL);
+  outline(front, TR, BR, C);
+  edge(front, BL, BR);
+  // Thickness along the sides and bottom
+  for (const [a, b, c, d] of [[BL, BR, bBR, bBL], [TL, BL, bBL, bTL], [BR, TR, bTR, bBR]]) {
+    tri(front, PAPER, .34, a, b, c);
+    tri(front, PAPER, .34, a, c, d);
+  }
+
+  const at = (x, down, lift = 0) => [x, H - down * Math.cos(flap),
+    mix(D + .05, -D - .02, flap / Math.PI) + down * Math.sin(flap) + lift];
+  const target = flap < 1.6 ? front : back;
+  const l = at(-W, 0), rt = at(W, 0), tip = at(0, 1.2);
+  tri(target, PAPER, flap < 1.6 ? .78 : .27, l, rt, tip);
+  outline(target, l, rt, tip);
+  if (flap < 1.2) {
+    // Heart seal
+    const heart = i => {
+      const a = i / 16 * Math.PI * 2;
+      const hx = 16 * Math.sin(a) ** 3;
+      const hy = 13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a);
+      return at(hx * .017, 1.05 - hy * .017, .09);
+    };
+    for (let i = 0; i < 16; i++) tri(target, ROSE, .68, at(0, 1.05, .15), heart(i), heart(i + 1));
+  }
+  return { back, front };
+}
+
+// ---- The letter ----
+function wrap(text, cols) {
+  if (!text) return [""];
+  const out = [""];
+  for (const word of text.split(" ")) {
+    const last = out[out.length - 1];
+    if (!last) out[out.length - 1] = word;
+    else if (last.length + word.length + 1 <= cols) out[out.length - 1] = last + " " + word;
+    else out.push(word);
+  }
+  return out;
+}
+
+// The paper, drawn as a thick slab, with the first `count` characters written.
+// Returns the three parts: top edge, written rows, bottom edge.
+function paper(lines, cols, count) {
+  const bar = "-".repeat(cols + 4);
+  const blank = "|" + " ".repeat(cols + 4) + "|";
+  const rows = lines.map(line => {
+    const part = line.slice(0, Math.max(0, count));
+    count -= line.length;
+    return "|  " + part.padEnd(cols) + "  | |";
+  });
+  return [
+    "." + bar + ".  \n" + blank + "\\ ",
+    rows.join("\n"),
+    blank + " |\n'" + bar + "' |\n \\" + "_".repeat(cols + 4) + "\\|"
+  ];
+}
+
+// ---- Little roses round the edge ----
+const TURN = 24;
+let miniFrames = {};
+
+function miniFrame(kind, index, size) {
+  const key = kind + ":" + index;
+  if (!miniFrames[key]) {
+    const c = canvas(size, size * 1.15);
+    const grid = makeGrid(c.width, c.height, Math.max(3.6, size / 19));
+    grid.small = true;
+    draw(c.ctx, grid, [{
+      shape: rose(kind ? .55 : 1, true),
+      view: { x: size / 2, y: size * .41, unit: size / 2.6, rx: kind ? .38 : .66, ry: index / TURN * Math.PI * 2 }
+    }]);
+    miniFrames[key] = c.el;
+  }
+  return miniFrames[key];
+}
+
+// Spots all the way round the screen edge, in clockwise order.
+function ring(w, h, rw, rh) {
+  const spread = (len, size) => {
+    const n = Math.max(2, Math.floor(len / (size * 1.12)));
+    return Array.from({ length: n }, (_, i) => size / 2 + i * (len - size) / (n - 1));
+  };
+  const xs = spread(w, rw);
+  const ys = spread(h - 18, rh);
+  const inner = ys.slice(1, -1);
+  return [
+    ...xs.map(x => [x, ys[0]]),
+    ...inner.map(y => [xs[xs.length - 1], y]),
+    ...[...xs].reverse().map(x => [x, ys[ys.length - 1]]),
+    ...[...inner].reverse().map(y => [xs[0], y])
+  ];
+}
+
+// ---- The show ----
+const stage = document.getElementById("stage");
+const hint = document.getElementById("hint");
+const opener = document.getElementById("open");
+const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const SPREAD = 10, WRITE = 10.6, END = 1000;
+let show, request = 0;
+
+// waiting: the sealed letter sits still until it is pressed.
+function setup(skip, waiting = false) {
+  cancelAnimationFrame(request);
+  stage.textContent = "";
+  hint.classList.remove("on");
+  document.body.classList.remove("done");
+  miniFrames = {};
+  const w = window.innerWidth, h = window.innerHeight;
+  const scene = canvas(w, h);
+  scene.el.id = "scene";
+  stage.appendChild(scene.el);
+
+  const size = Math.round(clamp(Math.min(w, h) / 6.6, 56, 108));
+  const roomW = w - 2 * size - 16, roomH = h - 2 * size * 1.15 - 44;
+  const cols = Math.round(clamp(Math.floor(roomW / (14 * .6)) - 8, 22, 46));
+  const lines = LETTER.flatMap(l => wrap(l, cols));
+  const total = lines.join("").length;
+
+  show = {
+    w, h, scene, size, cols, lines, total, roomW, roomH,
+    grid: makeGrid(w, h, clamp(Math.min(w, h) / 80, 5, 9)),
+    clock: skip ? END : 0, then: null, painted: -1, minis: null, letter: null, written: -1, skip, waiting
+  };
+  opener.hidden = !waiting;
+  if (waiting) {
+    const E = Math.min(w / 3.9, h / 5.4);
+    Object.assign(opener.style, { left: w / 2 + "px", top: h * .62 + "px", width: E * 3.1 + "px", height: E * 2.1 + "px" });
+    hint.textContent = "tap the letter to open it";
+    hint.classList.add("on");
+  }
+  frame();
+  if (!calm && !waiting) request = requestAnimationFrame(tick);
+}
+
+function tick(now) {
+  if (show.then !== null) show.clock += Math.min(.1, (now - show.then) / 1000);
+  show.then = now;
+  // About 30 pictures a second is plenty, and easier on a phone.
+  if (now - show.painted > 30) { show.painted = now; frame(); }
+  request = requestAnimationFrame(tick);
+}
+
+function bigScene(t) {
+  const { w, h, scene, grid } = show;
+  scene.ctx.clearRect(0, 0, w, h);
+  const E = Math.min(w / 3.9, h / 5.4);        // envelope size
+  const B = Math.min(w / 2.5, h / 3.1);        // big rose size
+  const rise = ease((t - 2.8) / 2);
+  const move = ease((t - 4.8) / 1.1);
+  const shrink = ease((t - 9) / 1);
+  const bloom = t < 4.8 ? .28 * rise : mix(.28, 1, ease((t - 5.4) / 2.8));
+
+  const roseView = {
+    x: w / 2,
+    y: mix(mix(h * .62, h * .62 - E * 1.85, rise), h * .45, move),
+    unit: mix(E * mix(.3, 1.2, rise), B, move) * mix(1, .12, shrink),
+    rx: mix(.3, .98, ease((t - 5) / 3)),
+    ry: t * .85
+  };
+  roseView.y = mix(roseView.y, h / 2, shrink);
+  const flower = { shape: rose(bloom, true), view: roseView };
+
+  const layers = [];
+  if (move < 1) {
+    const env = envelope(Math.PI * ease((t - 1.5) / 1.3));
+    const view = {
+      x: w / 2, y: h * .62 + move * h * .9, unit: E,
+      rx: .22, ry: 0
+    };
+    layers.push({ shape: env.back, view });
+    if (t > 2.8) layers.push(flower);
+    layers.push({ shape: env.front, view });
+    if (move > 0) layers.push(flower);
+  } else {
+    layers.push(flower);
+  }
+  scene.el.style.opacity = 1 - ease((t - 9.5) / .5);
+  draw(scene.ctx, grid, layers);
+}
+
+function spreadRoses(t) {
+  const { w, h, size, skip } = show;
+  const instant = skip || calm;
+  if (!show.minis) {
+    show.scene.el.remove();
+    show.minis = ring(w, h, size, size * 1.15).map(([x, y], i) => {
+      const c = canvas(size, size * 1.15);
+      c.el.className = "mini" + (instant ? " still" : "");
+      stage.appendChild(c.el);
+      c.el.getBoundingClientRect();
+      if (!instant) c.el.style.transitionDelay = (i % 12) * .05 + "s";
+      c.el.style.left = x + "px";
+      c.el.style.top = y + "px";
+      c.el.classList.add("on");
+      return { c, kind: i % 3 === 2 ? 1 : 0, offset: i * 5, last: -1 };
+    });
+  }
+  const step = calm ? 0 : Math.floor(performance.now() / 160);
+  for (const m of show.minis) {
+    const index = (step + m.offset) % TURN;
+    if (index === m.last) continue;
+    m.last = index;
+    m.c.ctx.clearRect(0, 0, m.c.width, m.c.height);
+    m.c.ctx.drawImage(miniFrame(m.kind, index, size), 0, 0, m.c.width, m.c.height);
+  }
+}
+
+function makeLetter() {
+  const { lines, cols, roomW, roomH, skip } = show;
+  const font = Math.min(14, roomW / ((cols + 8) * .6));
+  const row = font * 1.2;
+  const el = document.createElement("div");
+  el.className = "paper" + (skip || calm ? " still" : "");
+  el.style.fontSize = font + "px";
+  const [top, body, bottom] = [0, 1, 2].map(() => document.createElement("pre"));
+  const scroll = document.createElement("div");
+  scroll.className = "scroll";
+  scroll.style.height = Math.min(lines.length, Math.max(4, Math.floor(roomH / row) - 5)) * row + "px";
+  scroll.appendChild(body);
+  el.append(top, scroll, bottom);
+  // Tapping the paper writes the rest at once. It never restarts the show.
+  el.addEventListener("click", event => {
+    event.stopPropagation();
+    show.all = true;
+    writeLetter(show.clock);
+  });
+  stage.appendChild(el);
+  el.getBoundingClientRect();
+  el.classList.add("on");
+  show.letter = { top, body, bottom, scroll };
+}
+
+function writeLetter(t) {
+  const { lines, cols, total, skip } = show;
+  const count = skip || calm || show.all ? total : Math.min(total, Math.max(0, Math.floor((t - WRITE - .2) * 220)));
+  if (!show.letter) makeLetter();
+  if (count === show.written) return;
+  show.written = count;
+  const { top, body, bottom } = show.letter;
+  [top.textContent, body.textContent, bottom.textContent] = paper(lines, cols, count);
+  hint.textContent = count === total ? "scroll to read, tap outside to bloom again" : "tap the letter to show it all";
+  hint.classList.add("on");
+  if (count === total) document.body.classList.add("done");
+}
+
+function frame() {
+  const t = show.waiting ? 0 : calm ? END : show.clock;
+  if (t < SPREAD) return bigScene(t);
+  spreadRoses(t);
+  if (t >= WRITE || show.skip) writeLetter(t);
+}
+
+document.getElementById("reader").textContent = LETTER.filter(Boolean).join(" ");
+opener.addEventListener("click", event => {
+  event.stopPropagation();
+  setup(false);
+});
+// Once opened, a tap anywhere plays it again.
+document.addEventListener("click", () => { if (!show.waiting) setup(false); });
+// Time stands still while the tab is hidden.
+document.addEventListener("visibilitychange", () => { if (show) show.then = null; });
+
+let resizing, lastWidth = window.innerWidth, lastHeight = window.innerHeight;
+window.addEventListener("resize", () => {
+  // Phones resize a little when the address bar slides, so ignore small height changes.
+  if (window.innerWidth === lastWidth && Math.abs(window.innerHeight - lastHeight) < 70) return;
+  lastWidth = window.innerWidth;
+  lastHeight = window.innerHeight;
+  clearTimeout(resizing);
+  resizing = setTimeout(() => setup(!show.waiting, show.waiting), 200);
+});
+
+setup(false, true);
+</script>
+</body>
+</html>
