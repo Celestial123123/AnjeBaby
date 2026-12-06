@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d0807">
+<title>Your Usual</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;1,500&family=Plus+Jakarta+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root { --bg: #0d0807; --cream: #f3e4cc; --soft: #b99f86; --rose: #ff7d92; }
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--cream); }
+body { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+.bar { position: fixed; left: 0; right: 0; height: 9vh; background: #000; pointer-events: none; z-index: 2; transition: height 1.2s ease; }
+.bar.top { top: 0; }
+.bar.bottom { bottom: 0; height: 17vh; }
+
+.caption {
+  position: fixed; left: 24px; right: 24px; bottom: 19vh; z-index: 3;
+  text-align: center; pointer-events: none;
+  font-family: 'Playfair Display', Georgia, serif; font-style: italic;
+  font-size: clamp(1.1rem, 5vw, 1.5rem); line-height: 1.5;
+  text-shadow: 0 0 12px #000, 0 0 4px #000;
+  opacity: 0; transition: opacity 0.7s ease;
+}
+.caption.on { opacity: 1; }
+
+.controls {
+  position: fixed; left: 0; right: 0; z-index: 6;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 4vh);
+  display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; padding: 0 12px;
+}
+.btn {
+  min-height: 44px; padding: 10px 18px; border-radius: 999px;
+  border: 1px solid rgba(243, 228, 204, 0.28); background: transparent;
+  color: var(--cream); font: 600 0.82rem 'Plus Jakarta Sans', system-ui, sans-serif;
+  text-decoration: none; display: inline-flex; align-items: center; cursor: pointer;
+}
+.btn:active { background: rgba(243, 228, 204, 0.14); }
+.btn:focus-visible { outline: 2px solid var(--rose); outline-offset: 2px; }
+[hidden] { display: none !important; }
+
+.start {
+  position: fixed; inset: 0; z-index: 5; background: transparent;
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 10px;
+  text-align: center; padding: 24px 24px 20vh; border: 0; color: inherit; width: 100%; cursor: pointer;
+  transition: opacity 0.9s ease;
+}
+.start.gone { opacity: 0; pointer-events: none; }
+.start h1 { font: italic 500 2rem 'Playfair Display', Georgia, serif; color: var(--cream); text-shadow: 0 0 14px #000; }
+.start span { font: 0.9rem 'Plus Jakarta Sans', system-ui, sans-serif; color: var(--soft); }
+</style>
+</head>
+<body>
+
+<canvas id="screen" aria-label="A cup of brown sugar pearl milk tea drawn in 3D text characters"></canvas>
+<div class="bar top"></div>
+<div class="bar bottom"></div>
+<p class="caption" id="caption" aria-live="polite"></p>
+
+<nav class="controls">
+  <a class="btn" href="index.html">&larr; Hub</a>
+  <button class="btn" id="skip" type="button" hidden>Skip</button>
+  <button class="btn" id="replay" type="button" hidden>Watch again</button>
+  <button class="btn" id="sound" type="button" hidden>Sound on</button>
+</nav>
+
+<button class="start" id="start" type="button">
+  <h1>your usual.</h1>
+  <span>tap to take a sip</span>
+</button>
+
+<audio id="music" src="music/river-flows-in-you.mp3" loop preload="none"></audio>
+
+<script>
+(function () {
+'use strict';
+
+/* ═══════════════ Words (edit these) ═══════════════ */
+var CAPTIONS = [
+  [1.2,  6.5,  'one of your usual, sayangg.'],
+  [7.5,  12.5, 'come a little closer.'],
+  [14.5, 21.5, 'all the way down, where the pearls are.'],
+  [25.0, 32.0, 'every single one of these is mine for you.'],
+  [36.5, 43.0, 'your safe place, always.']
+];
+var LABEL = ['for sayangg', 'paid by me', '- - - - -', 'i love you <3'];
+var END_HINT = 'drag to turn it. tap to shake it.';
+var END = 36;
+
+/* ═══════════════ Helpers ═══════════════ */
+var $ = function (id) { return document.getElementById(id); };
+var canvas = $('screen'), ctx = canvas.getContext('2d');
+var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+var TAU = Math.PI * 2;
+function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+function lerp(a, b, t) { return a + (b - a) * t; }
+function ease(a, b, t) { var x = clamp((t - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }
+var seed = 7;
+function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+
+/* ═══════════════ Colours: each material gets a dark-to-light run ═══════════════ */
+var SHADES = 10;
+function run(dark, mid, light) {
+  var out = [];
+  for (var i = 0; i < SHADES; i++) {
+    var t = i / (SHADES - 1);
+    var a = t < 0.6 ? dark : mid, b = t < 0.6 ? mid : light, k = t < 0.6 ? t / 0.6 : (t - 0.6) / 0.4;
+    out.push('rgb(' + [0, 1, 2].map(function (c) { return Math.round(lerp(a[c], b[c], k)); }).join(',') + ')');
+  }
+  return out;
+}
+var MAT = {
+  pearl: run([48, 24, 14],  [150, 88, 46],   [255, 214, 150]),
+  heart: run([78, 8, 28],   [222, 44, 82],   [255, 196, 204]),
+  tea:   run([52, 29, 17],  [150, 98, 62],   [222, 180, 134]),
+  cream: run([96, 76, 58],  [208, 184, 148], [255, 246, 226]),
+  glass: run([54, 50, 52],  [140, 140, 150], [236, 240, 250]),
+  sugar: run([40, 16, 8],   [128, 62, 24],   [236, 154, 74]),
+  wood:  run([30, 18, 14],  [92, 58, 42],    [170, 118, 82]),
+  straw: run([80, 20, 34],  [200, 70, 96],   [255, 170, 186]),
+  ice:   run([50, 66, 76],  [130, 170, 190], [232, 250, 255]),
+  text:  run([255, 240, 214], [255, 240, 214], [255, 240, 214])
+};
+var RAMP = '.,-~:=+*#%@';
+
+/* ═══════════════ Character grid with a depth buffer ═══════════════ */
+var W, H, cw, ch, cols, rows, zbuf, chars, cols_, paper;
+var sticker = null;
+var horizon = 0, intro = 1, waited = 0;       /* intro: 1 on the start screen, 0 in the film */
+function resize() {
+  var dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = W * dpr; canvas.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  cw = clamp(W / 68, 5.4, 7.5); ch = cw * 1.5;
+  cols = Math.ceil(W / cw); rows = Math.ceil(H / ch);
+  zbuf = new Float32Array(cols * rows);
+  chars = new Array(cols * rows);
+  cols_ = new Array(cols * rows);
+  paper = new Array(cols * rows);
+}
+window.addEventListener('resize', function () { resize(); draw(); });
+function clear() { zbuf.fill(1e9); chars.fill(null); paper.fill(null); sticker = null; }
+function plot(c, r, z, glyph, colour) {
+  if (c < 0 || r < 0 || c >= cols || r >= rows) return;
+  var i = r * cols + c;
+  if (z >= zbuf[i]) return;
+  zbuf[i] = z; chars[i] = glyph; cols_[i] = colour; paper[i] = null;
+}
+function flush() {
+  ctx.fillStyle = '#0d0807';
+  ctx.fillRect(0, 0, W, H);
+  for (var k = 0; k < paper.length; k++) {
+    if (paper[k] === null) continue;
+    ctx.fillStyle = paper[k];
+    ctx.fillRect((k % cols) * cw, (k / cols | 0) * ch, cw + 0.6, ch + 0.6);
+  }
+  ctx.font = 'bold ' + (cw * 1.72).toFixed(1) + 'px ui-monospace, Menlo, Consolas, monospace';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  var last = '';
+  for (var i = 0; i < chars.length; i++) {
+    if (chars[i] === null) continue;
+    if (cols_[i] !== last) { last = cols_[i]; ctx.fillStyle = last; }
+    ctx.fillText(chars[i], (i % cols + 0.5) * cw, ((i / cols | 0) + 0.5) * ch);
+  }
+  if (sticker) {                                  /* the words, printed on the sleeve */
+    ctx.globalAlpha = sticker.alpha;
+    ctx.fillStyle = '#4a1f16';
+    ctx.font = 'bold ' + sticker.size.toFixed(1) + 'px ui-monospace, Menlo, Consolas, monospace';
+    for (var n = 0; n < LABEL.length; n++) {
+      ctx.fillStyle = n === LABEL.length - 1 ? '#b3173f' : '#4a1f16';
+      ctx.fillText(LABEL[n], W / 2, sticker.y + (n - (LABEL.length - 1) / 2) * sticker.size * 1.28);
+    }
+    ctx.globalAlpha = 1;
+  }
+}
+
+/* ═══════════════ Camera ═══════════════ */
+var cam = { yaw: 0, pitch: 0.25, dist: 9, ty: 0, f: 1 };
+var cy_, sy_, cp_, sp_;
+function aim() { cy_ = Math.cos(cam.yaw); sy_ = Math.sin(cam.yaw); cp_ = Math.cos(cam.pitch); sp_ = Math.sin(cam.pitch); }
+function view(x, y, z) {                       /* world to camera space */
+  y -= cam.ty;
+  var x1 = x * cy_ + z * sy_, z1 = -x * sy_ + z * cy_;
+  return [x1, y * cp_ - z1 * sp_, cam.dist + y * sp_ + z1 * cp_];
+}
+function turn(x, y, z) {                       /* same, for directions */
+  var x1 = x * cy_ + z * sy_, z1 = -x * sy_ + z * cy_;
+  return [x1, y * cp_ - z1 * sp_, y * sp_ + z1 * cp_];
+}
+var LIGHT = (function () { var l = [-0.5, 0.65, -0.6], n = Math.hypot(l[0], l[1], l[2]); return [l[0] / n, l[1] / n, l[2] / n]; })();
+
+function dot(x, y, z, mat, light, glyph) {
+  var v = view(x, y, z);
+  if (v[2] < 0.35) return;
+  var c = Math.floor((W / 2 + cam.f * v[0] / v[2]) / cw);
+  var r = Math.floor((horizon - cam.f * v[1] / v[2]) / ch);
+  light = clamp(light, 0, 1);
+  plot(c, r, v[2], glyph || RAMP[Math.round(light * (RAMP.length - 1))], MAT[mat][Math.round(light * (SHADES - 1))]);
+}
+
+/* a lit ball, solved cell by cell so it stays round and solid */
+function ball(x, y, z, rad, mat, fog) {
+  var v = view(x, y, z);
+  if (v[2] < 0.6) return;
+  var sx = W / 2 + cam.f * v[0] / v[2], sy = horizon - cam.f * v[1] / v[2];
+  var pr = cam.f * rad / v[2];
+  if (sx < -pr || sx > W + pr || sy < -pr || sy > H + pr) return;
+  if (pr < cw * 0.8) {
+    var s = clamp(0.55 * fog, 0, 1);
+    plot(Math.floor(sx / cw), Math.floor(sy / ch), v[2], pr < cw * 0.35 ? '.' : 'o', MAT[mat][Math.round(s * (SHADES - 1))]);
+    return;
+  }
+  var c0 = Math.max(0, Math.floor((sx - pr) / cw)), c1 = Math.min(cols - 1, Math.floor((sx + pr) / cw));
+  var r0 = Math.max(0, Math.floor((sy - pr) / ch)), r1 = Math.min(rows - 1, Math.floor((sy + pr) / ch));
+  for (var r = r0; r <= r1; r++) {
+    for (var c = c0; c <= c1; c++) {
+      var nx = ((c + 0.5) * cw - sx) / pr, ny = (sy - (r + 0.5) * ch) / pr, q = nx * nx + ny * ny;
+      if (q > 1) continue;
+      var nz = -Math.sqrt(1 - q);
+      var d = Math.max(0, nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2]);
+      var l = clamp((0.14 + 0.72 * d + 0.5 * Math.pow(d, 12)) * fog, 0, 1);
+      plot(c, r, v[2] + nz * rad, RAMP[Math.round(l * (RAMP.length - 1))], MAT[mat][Math.round(l * (SHADES - 1))]);
+    }
+  }
+}
+
+/* ═══════════════ The things in the scene ═══════════════ */
+var N = 150;
+var pearls = [];
+(function build() {
+  /* resting place in the cup */
+  var inCup = [], layer = 0;
+  while (inCup.length < N) {
+    var y = -1.36 + layer * 0.15, R = radiusAt(y) - 0.13;
+    var ring = [R, R - 0.19, R - 0.38, R - 0.57];
+    for (var k = 0; k < ring.length && inCup.length < N; k++) {
+      if (ring[k] <= 0.04) continue;
+      var n = Math.max(1, Math.floor(TAU * ring[k] / 0.3));
+      for (var j = 0; j < n && inCup.length < N; j++) {
+        var a = j / n * TAU + layer * 0.4 + k;
+        inCup.push([Math.cos(a) * ring[k] + (rnd() - 0.5) * 0.04, y + (rnd() - 0.5) * 0.05, Math.sin(a) * ring[k] + (rnd() - 0.5) * 0.04]);
+      }
+    }
+    layer++;
+  }
+  /* places on a 3D heart: walk rays out from the middle until they leave the shape */
+  var inHeart = [];
+  for (var i = 0; i < N; i++) {
+    var u = 1 - 2 * (i + 0.5) / N, w = Math.sqrt(1 - u * u), th = i * 2.39996;
+    var dx = w * Math.cos(th), dy = u, dz = w * Math.sin(th), lo = 0, hi = 2;
+    for (var s = 0; s < 22; s++) {
+      var m = (lo + hi) / 2;
+      if (heartFn(dx * m, dz * m * 0.8, dy * m) < 0) lo = m; else hi = m;
+    }
+    inHeart.push([dx * lo * 1.45, dy * lo * 1.45, dz * lo * 1.25]);
+  }
+  for (var p = 0; p < N; p++) {
+    pearls.push({
+      cup: inCup[p],
+      sea: [(rnd() - 0.5) * 8, (rnd() - 0.5) * 11, rnd() * 16],
+      heart: inHeart[(p * 73) % N],
+      phase: rnd() * TAU,
+      size: 0.8 + rnd() * 0.4,
+      lag: rnd()
+    });
+  }
+})();
+function heartFn(x, y, z) {
+  var a = x * x + 2.25 * y * y + z * z - 1;
+  return a * a * a - x * x * z * z * z - 0.1125 * y * y * z * z * z;
+}
+function radiusAt(y) { return lerp(0.74, 1.06, (y + 1.5) / 3); }
+
+/* the solid heart: points on its surface, each with the direction it faces */
+var skin = [];
+(function () {
+  function F(x, y, z) { return heartFn(x / 1.45, z * 0.64, y / 1.45); }
+  var M = 12000, E = 0.001;
+  for (var i = 0; i < M; i++) {
+    var u = 1 - 2 * (i + 0.5) / M, w = Math.sqrt(1 - u * u), th = i * 2.39996;
+    var dx = w * Math.cos(th), dy = u, dz = w * Math.sin(th), lo = 0, hi = 2;
+    for (var s = 0; s < 20; s++) {
+      var m = (lo + hi) / 2;
+      if (heartFn(dx * m, dz * m * 0.8, dy * m) < 0) lo = m; else hi = m;
+    }
+    var x = dx * lo * 1.45, y = dy * lo * 1.45, z = dz * lo * 1.25;
+    var nx = F(x + E, y, z) - F(x - E, y, z), ny = F(x, y + E, z) - F(x, y - E, z), nz = F(x, y, z + E) - F(x, y, z - E);
+    var len = Math.hypot(nx, ny, nz) || 1;
+    skin.push([x, y, z, nx / len, ny / len, nz / len, (i * 0.618034) % 1]);
+  }
+})();
+function drawHeart(solid, beat, light) {
+  var grow = 1.04 + beat * 0.09;
+  for (var i = 0; i < skin.length; i++) {
+    var p = skin[i];
+    if (p[6] > solid) continue;
+    var n = turn(p[3], p[4], p[5]);
+    if (n[2] > 0.25) continue;                                    /* facing away */
+    var d = Math.max(0, n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]);
+    var rim = Math.pow(1 - Math.min(1, Math.abs(n[2])), 3);
+    dot(p[0] * grow, p[1] * grow + 0.1, p[2] * grow, 'heart', (0.08 + 0.74 * d + 0.5 * Math.pow(d, 14) + 0.28 * rim + beat * 0.08) * light);
+  }
+}
+
+var bubbles = [];
+for (var b = 0; b < 90; b++) bubbles.push([(rnd() - 0.5) * 10, rnd() * 12, rnd() * 16, 0.4 + rnd()]);
+
+var shake = 0;
+var bursts = [];
+
+function untilt(X, Y, Z) {                     /* camera direction back to the world */
+  var y = Y * cp_ + Z * sp_, z1 = -Y * sp_ + Z * cp_;
+  return [X * cy_ - z1 * sy_, y, X * sy_ + z1 * cy_];
+}
+function frac(v) { return v - Math.floor(v); }
+function hash(a, b) { return frac(Math.sin(a * 127.1 + b * 311.7) * 43758.5453); }
+
+function drawCup(t, alpha, gather, tag) {
+  if (alpha <= 0) return;
+  var K = 0.32 / 3, A0 = 0.9, LIQ = 1.12;
+  var o = untilt(0, 0, -cam.dist); o[1] += cam.ty;
+
+  function put(c, r, z, mat, l, glyph, bg) {
+    l *= alpha;
+    if (gather < 1) {                              /* characters fly in from the dark */
+      var h = hash(c, r), g = ease(h * 0.55, h * 0.55 + 0.45, gather);
+      if (g <= 0) return;
+      c = Math.round(c + Math.sin(h * 91) * cols * 0.7 * (1 - g));
+      r = Math.round(r + Math.cos(h * 57) * rows * 0.5 * (1 - g));
+      l *= 0.25 + 0.75 * g; bg = null;
+    }
+    if (c < 0 || r < 0 || c >= cols || r >= rows) return;
+    l = clamp(l, 0, 1);
+    var i = r * cols + c;
+    if (z >= zbuf[i]) return;
+    zbuf[i] = z;
+    chars[i] = bg ? null : glyph || RAMP[Math.round(l * (RAMP.length - 1))];
+    cols_[i] = MAT[mat][Math.round(l * (SHADES - 1))];
+    paper[i] = bg || null;
+  }
+
+  /* what the liquid looks like at one spot on the side of the cup */
+  function side(c, r, z, a, y, R, n) {
+    var d = Math.max(0, n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]);
+    var rim = Math.pow(1 - Math.min(1, Math.abs(n[2])), 3);
+    var gloss = Math.max(0, 1 - Math.abs(n[0] + 0.56) * 13) + 0.45 * Math.max(0, 1 - Math.abs(n[0] - 0.74) * 22);
+    var body = 0.12 + 0.62 * d;
+
+    if (tag > 0 && y > -0.56 && y < 0.6) {                          /* paper sleeve */
+      var edge = y > 0.52 || y < -0.48;
+      var v = clamp(0.42 + 0.58 * d + gloss * 0.2, 0, 1) * tag * alpha;
+      var tone = edge ? [196, 52, 84] : [250, 232, 204];
+      var back = Math.atan2(Math.sin(a - Math.PI / 2), Math.cos(a - Math.PI / 2)) * R;
+      if (!edge && heartFn(back / 0.34, 0, (y - 0.04) / 0.34) < 0) tone = [214, 40, 82];
+      put(c, r, z, 'cream', v, ' ', 'rgb(' + tone.map(function (q) { return Math.round(q * v); }).join(',') + ')');
+      return;
+    }
+    if (Math.abs(n[2]) < 0.17) { put(c, r, z, 'glass', 0.55 + rim * 0.4, '|'); return; }
+    if (gloss > 0.35) { put(c, r, z, 'glass', 0.45 + gloss * 0.55, gloss > 0.75 ? '#' : ':'); return; }
+
+    /* big pearls pressed against the glass */
+    var tallP = 0.25, big = 0.138;
+    var row = Math.floor((y + 1.5) / tallP);
+    if (row >= 0 && row < 4) {
+      var step = TAU / 19, spin = a / step + (row % 2) * 0.5 + shake * Math.sin(T * 14 + row * 2) * 0.35;
+      var col = Math.floor(spin), id = ((col % 19) + 19) % 19;
+      if (row < 2 || hash(id, row) > (row === 2 ? 0.35 : 0.8)) {
+        var px = (frac(spin) - 0.5) * step * R / big, py = (y + 1.5 - (row + 0.5) * tallP - shake * 0.08 * Math.sin(T * 11 + id)) / big;
+        var q = px * px + py * py;
+        if (q < 1) {
+          var pz = Math.sqrt(1 - q), lp = Math.max(0, -0.55 * px + 0.64 * py + 0.54 * pz);
+          put(c, r, z, 'pearl', (0.22 + 0.62 * lp + 0.6 * Math.pow(lp, 8)) * (0.7 + 0.3 * Math.abs(n[2])));
+          return;
+        }
+      }
+      if (row < 3) { put(c, r, z, 'sugar', 0.04 + 0.08 * d, '.'); return; }
+    }
+    /* two ice cubes showing through */
+    for (var k = 0; k < 2 && tag < 1; k++) {
+      var ia = k ? -2.25 : -1.15, iy = k ? 0.34 : 0.62, tilt = k ? -0.5 : 0.35;
+      var ux = Math.atan2(Math.sin(a - ia), Math.cos(a - ia)) * R, uy = y - iy - Math.sin(t * 1.3 + k * 2) * 0.03;
+      var rx = ux * Math.cos(tilt) + uy * Math.sin(tilt), ry = uy * Math.cos(tilt) - ux * Math.sin(tilt);
+      var m = Math.max(Math.abs(rx), Math.abs(ry));
+      if (m < 0.2) { put(c, r, z, 'ice', m > 0.15 ? 0.85 : 0.34 + ry * 1.1 - rx * 0.6, m > 0.15 ? '+' : undefined); return; }
+    }
+    var top = 0.74 + Math.sin(a * 3 + t * 0.7) * 0.09 + Math.sin(a * 7 - t) * 0.04;
+    if (y > top) { put(c, r, z, 'cream', body + 0.2 + rim * 0.3); return; }
+    /* brown sugar running down the inside */
+    var flow = Math.sin(a * 8 + Math.sin(y * 2.6 + a * 3) * 1.9 + Math.sin(y * 6.5 - a * 5) * 0.6);
+    var mix = clamp((y - top + 0.5) / 0.5, 0, 1);
+    if (flow > 0.45 + mix * 0.3) { put(c, r, z, 'sugar', body * 0.8 + 0.12 + (flow > 0.9 ? 0.12 : 0)); return; }
+    put(c, r, z, mix > 0.55 && hash(c, r) < mix - 0.4 ? 'cream' : 'tea', body + 0.14 + mix * 0.16 + rim * 0.3);
+  }
+
+  for (var r = 0; r < rows; r++) {
+    for (var c = 0; c < cols; c++) {
+      var dir = untilt(((c + 0.5) * cw - W / 2) / cam.f, (horizon - (r + 0.5) * ch) / cam.f, 1);
+      var ra = A0 + K * o[1], rb = K * dir[1];
+      var qa = dir[0] * dir[0] + dir[2] * dir[2] - rb * rb;
+      var qb = 2 * (o[0] * dir[0] + o[2] * dir[2] - ra * rb);
+      var qc = o[0] * o[0] + o[2] * o[2] - ra * ra;
+      var disc = qb * qb - 4 * qa * qc;
+      var hits = [];
+      if (disc > 0) {
+        [-1, 1].forEach(function (sg) {
+          var h = (-qb + sg * Math.sqrt(disc)) / (2 * qa), y = o[1] + dir[1] * h;
+          if (h > 0.35 && y > -1.5 && y < 1.5) hits.push([h, y, false]);
+        });
+      }
+      if (dir[1] !== 0) {
+        var hd = (LIQ - o[1]) / dir[1];
+        if (hd > 0.35 && Math.hypot(o[0] + dir[0] * hd, o[2] + dir[2] * hd) < A0 + K * LIQ) hits.push([hd, LIQ, true]);
+      }
+      hits.sort(function (m, n) { return m[0] - n[0]; });
+
+      var done = false;
+      for (var j = 0; j < hits.length && !done; j++) {
+        var z = hits[j][0], y = hits[j][1], x = o[0] + dir[0] * z, zz = o[2] + dir[2] * z;
+        var a = Math.atan2(zz, x), R = Math.hypot(x, zz);
+        if (hits[j][2]) {                              /* the creamy top, swirling */
+          var sw = Math.sin(R * 13 - a * 2 - t * 2.2);
+          var lip = R > A0 + K * LIQ - 0.07;
+          put(c, r, z, sw > 0.55 && !lip ? 'tea' : 'cream', lip ? 0.95 : 0.6 + sw * 0.2 + shake * sw * 0.2, lip ? '=' : undefined);
+          done = true;
+        } else {
+          var n = turn(Math.cos(a), -K, Math.sin(a));
+          var facing = n[2];
+          if (y <= LIQ) { if (j === 0) side(c, r, z, a, y, R, n); done = true; }
+          else if (Math.abs(n[2]) < 0.2) { put(c, r, z, 'glass', 0.8, '|'); done = true; }
+          else if (facing < 0 && Math.abs(n[0] + 0.56) < 0.05) { put(c, r, z, 'glass', 0.75, ':'); done = true; }
+          else if (j > 0 && (c + r) % 3 === 0) { put(c, r, z, 'glass', 0.12, '.'); done = true; }
+        }
+      }
+      if (done || dir[1] >= 0) continue;
+      var ht = (-1.56 - o[1]) / dir[1];                /* the table: a pool of light and a shadow */
+      var tx = o[0] + dir[0] * ht, tz = o[2] + dir[2] * ht, far = Math.hypot(tx, tz);
+      if (ht < 0.35 || far > 3.4) continue;
+      var pool = Math.pow(1 - far / 3.4, 1.4) * (far < 1.05 && tx > -0.3 ? 0.3 : 1);
+      if (hash(Math.floor(tx * 17), Math.floor(tz * 17)) < pool + 0.1) put(c, r, ht, 'wood', pool * 0.85, Math.sin(far * 9) > 0.6 ? '=' : '-');
+    }
+  }
+
+  /* rim, sealed lid and base */
+  function ring(y, R, mat, l, g) {
+    for (var i = 0; i < 220; i++) {
+      var a = i / 220 * TAU, v = view(Math.cos(a) * R, y, Math.sin(a) * R);
+      var front = turn(Math.cos(a), 0, Math.sin(a))[2] < 0;
+      put(Math.floor((W / 2 + cam.f * v[0] / v[2]) / cw), Math.floor((horizon - cam.f * v[1] / v[2]) / ch), v[2] - 0.02, mat, front ? l : l * 0.55, g);
+    }
+  }
+  ring(1.5, 1.07, 'glass', 1, '=');
+  ring(1.58, 1.1, 'glass', 0.75, '-');
+  ring(-1.5, 0.745, 'glass', 0.7, '=');
+}
+
+/* a fat straw, built from overlapping lit beads so it reads as a tube */
+function drawStraw(alpha, gather) {
+  if (alpha <= 0) return;
+  for (var j = 0; j <= 64; j++) {
+    var y = 0.8 + j / 64 * 1.85, drop = (1 - gather) * 7;
+    ball(-0.28 + (y + 0.75) * 0.27, y + drop, 0, 0.13, j % 14 < 9 ? 'straw' : 'cream', alpha * (0.6 + 0.4 * gather));
+  }
+}
+
+/* small solid hearts circling the cup */
+function drawMinis(t, alpha) {
+  if (alpha <= 0) return;
+  for (var m = 0; m < 5; m++) {
+    var a = t * 0.34 + m * TAU / 5, spin = t * 1.2 + m * 1.7, size = 0.15 + (m % 3) * 0.025;
+    var cx = Math.cos(a) * 1.55, cz = Math.sin(a) * 1.55, cy = -0.7 + m * 0.56 + Math.sin(t * 1.4 + m * 2) * 0.12;
+    var cs = Math.cos(spin), sn = Math.sin(spin);
+    for (var i = m; i < skin.length; i += 9) {
+      var p = skin[i], n = turn(p[3] * cs + p[5] * sn, p[4], -p[3] * sn + p[5] * cs);
+      if (n[2] > 0.15) continue;
+      var d = Math.max(0, n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]);
+      dot(cx + (p[0] * cs + p[2] * sn) * size, cy + p[1] * size, cz + (-p[0] * sn + p[2] * cs) * size, 'heart', (0.3 + 0.7 * d) * alpha);
+    }
+  }
+}
+
+function drawIce(x, y, z, s, ax, ay, light) {
+  var ca = Math.cos(ax), sa = Math.sin(ax), cb = Math.cos(ay), sb = Math.sin(ay);
+  function p(u, v, w, l, g) {
+    var v1 = v * ca - w * sa, w1 = v * sa + w * ca;
+    dot(x + (u * cb + w1 * sb) * s, y + v1 * s, z + (-u * sb + w1 * cb) * s, 'ice', l * light, g);
+  }
+  for (var i = 0; i <= 14; i++) {
+    var k = i / 7 - 1;
+    [-1, 1].forEach(function (m) {
+      [-1, 1].forEach(function (n) { p(k, m, n, 0.75, '+'); p(m, k, n, 0.65, '+'); p(m, n, k, 0.55, ':'); });
+    });
+  }
+}
+
+/* ═══════════════ The film ═══════════════ */
+var T = 4.2;                                   /* the film picks up from the cup already on screen */
+var drag = { yaw: 0, pitch: 0, v: 0 };
+
+function scene(t) {
+  var inside = ease(12.2, 13.8, t) * (1 - ease(32.6, 33.6, t));      /* 0 cup, 1 inside the drink */
+  var toHeart = ease(22, 27, t);
+  var home = ease(32.4, 35.8, t);
+  var wide = Math.min(W / 3.3, H * 0.6 / 4.6);                        /* pixels per unit that fits the cup */
+  var heartWide = Math.min(W / 3.9, H * 0.55 / 3.8);
+
+  if (t < 13) {                                  /* orbit, then rise and dive in at the top */
+    var dive = ease(7, 13, t);
+    cam.yaw = -1.1 + t * 0.17;
+    cam.pitch = lerp(0.2, 1.25, dive);
+    cam.ty = lerp(0.2, 1.1, dive);
+    cam.dist = lerp(lerp(12, 9, ease(0, 6, t)), 1.5, dive * dive);
+    cam.f = wide * 9;
+  } else if (t < 33) {                           /* inside: level, then circling the heart */
+    cam.yaw = Math.sin((t - 22) * 0.42) * 0.65 * toHeart + drag.yaw * toHeart;
+    cam.pitch = 0.04 + Math.sin(t * 0.3) * 0.04;
+    cam.ty = 0; cam.dist = 9;
+    cam.f = lerp(wide, heartWide, toHeart) * 9;
+  } else {                                       /* pull back out to the cup and its label */
+    cam.yaw = lerp(1.6, 0, home) + drag.yaw + (reduced ? 0 : Math.sin((t - 36) * 0.35) * 0.16 * ease(36, 39, t));
+    cam.pitch = lerp(1.0, 0.2, home) + drag.pitch;
+    cam.ty = lerp(1.0, 0.2, home);
+    cam.dist = lerp(3, 9, home);
+    cam.f = wide * 9;
+  }
+  horizon = H * lerp(0.44, 0.37, intro);
+  cam.f *= lerp(1, 0.74, intro);
+  cam.yaw += Math.sin(waited * 0.5) * 0.45 * intro;
+  aim();
+  return { inside: inside, toHeart: toHeart, home: home };
+}
+
+function render(t) {
+  clear();
+  var s = scene(t);
+  var inCup = t < 13 || t >= 33;
+  var fadeOut = 1 - ease(12, 13, t), fadeIn = ease(33, 34, t);
+  var cupLight = t < 13 ? fadeOut : fadeIn;
+  var beat = Math.pow(Math.max(0, Math.sin(t * 5.2)), 10) + 0.55 * Math.pow(Math.max(0, Math.sin(t * 5.2 - 0.9)), 10);
+
+  if (inCup) {
+    var gather = !started ? ease(0, 2.6, waited) : t < 13 ? ease(0, 4.2, t) : 1;
+    var tag = ease(35, 36.8, t);
+    drawCup(t, cupLight, gather, tag);
+    drawStraw(cupLight, gather);
+    drawMinis(T + waited, cupLight * gather * (t < 13 ? 1 - ease(7, 9, t) : ease(36, 38, t)));
+    var front = Math.cos(cam.yaw);
+    if (tag > 0 && front > 0.5) {
+      var mid = view(0, 0.03, -1.0);
+      sticker = { alpha: tag * clamp((front - 0.5) * 3, 0, 1), y: horizon - cam.f * mid[1] / mid[2], size: clamp(cam.f / cam.dist * 0.135, 11, 20) };
+    }
+  } else {
+    var lightIn = ease(13, 14.5, t) * (1 - ease(32, 33, t));
+    var travel = (Math.min(t, 22) - 13) * 1.35;
+    var solid = ease(26.6, 28.4, t) * (1 - ease(31.6, 32.5, t));
+    if (solid > 0) drawHeart(solid, beat, lightIn);
+    for (var k = 0; k < N; k++) {
+      var q = pearls[k];
+      if (q.lag < solid) continue;                                 /* melted into the heart */
+      var z = ((q.sea[2] - travel) % 16 + 16) % 16 - 6;
+      var fx = q.sea[0] + Math.sin(t * 0.7 + q.phase) * 0.22, fy = q.sea[1] + Math.cos(t * 0.55 + q.phase) * 0.22;
+      var g = ease(22 + q.lag * 2.6, 24.6 + q.lag * 2.8, t);
+      var grow = 1 + beat * 0.09 * s.toHeart;
+      var x = lerp(fx, q.heart[0] * grow, g), y = lerp(fy, q.heart[1] * grow + 0.1, g), zz = lerp(z, q.heart[2] * grow, g);
+      var fog = clamp(1.4 - (zz + 3) * 0.075, 0.28, 1.25);
+      ball(x, y, zz, lerp(0.31 * q.size, 0.19, g), g > 0.55 ? 'heart' : 'pearl', lerp(fog, clamp(1.08 - zz * 0.2, 0.4, 1.2) + beat * 0.12, g) * lightIn);
+    }
+    /* ice and bubbles drifting past */
+    for (var n = 0; n < 5; n++) {
+      var iz = ((n * 3.4 + 2 - travel) % 16 + 16) % 16 - 5;
+      var side = n % 2 ? 1 : -1;
+      var away = ease(21, 25, t) * 7;
+      drawIce(side * (1.9 + n * 0.25 + away), (n - 2) * 1.7, iz, 0.55, t * 0.4 + n, t * 0.3 + n * 2, clamp(1 - (iz + 3) * 0.08, 0.15, 1) * lightIn);
+    }
+    for (var u = 0; u < bubbles.length; u++) {
+      var bb = bubbles[u];
+      var by = ((bb[1] + t * bb[3] * 0.8) % 12) - 6;
+      var bz = ((bb[2] - travel) % 16 + 16) % 16 - 5;
+      dot(bb[0] + Math.sin(t + u) * 0.1, by, bz, 'tea', 0.7 * lightIn, u % 3 ? '.' : 'o');
+    }
+  }
+
+  /* little hearts let go by a tap, and a few that rise on their own at the end */
+  for (var h = 0; h < bursts.length; h++) {
+    var e = bursts[h], age = T - e.born;
+    if (age > 2.6) continue;
+    var col = Math.floor((e.x + Math.sin(age * 3 + e.w) * 14 + e.vx * age) / cw), row = Math.floor((e.y - e.vy * age) / ch);
+    var shade = MAT.heart[clamp(Math.round((1 - age / 2.6) * 9), 1, 8)];
+    if (e.big) { ['<', '3'].forEach(function (g2, m) { plot(col + m, row, 0, g2, shade); }); }
+    else plot(col, row, 0, '*', shade);
+  }
+  bursts = bursts.filter(function (e) { return T - e.born < 2.6; });
+
+  flush();
+}
+
+/* ═══════════════ Captions and controls ═══════════════ */
+var capEl = $('caption'), capText = '';
+function caption(t) {
+  var text = '';
+  for (var i = 0; i < CAPTIONS.length; i++) if (t >= CAPTIONS[i][0] && t < CAPTIONS[i][1]) text = CAPTIONS[i][2];
+  if (t >= 43.5) text = END_HINT;
+  if (text === capText) return;
+  capText = text;
+  if (text) capEl.textContent = text;
+  capEl.classList.toggle('on', !!text);
+}
+function draw() {
+  render(T);
+  caption(started ? T : -1);
+  var done = T >= END;
+  $('skip').hidden = done || !started;
+  $('replay').hidden = !done || reduced;
+}
+
+var started = false, prev = 0;
+function frame(now) {
+  var dt = prev ? Math.min((now - prev) / 1000, 0.05) : 0;
+  prev = now;
+  if (started) { T += dt; intro = Math.max(0, intro - dt / 1.6 * (0.25 + intro)); }
+  if (!started || intro > 0) waited += dt;
+  shake *= Math.pow(0.18, dt);
+  if (!down) { drag.yaw += drag.v * dt; drag.v *= Math.pow(0.12, dt); drag.pitch *= Math.pow(0.5, dt); }
+  draw();
+  requestAnimationFrame(frame);
+}
+
+var music = $('music'), soundBtn = $('sound');
+function soundLabel() { soundBtn.textContent = music.paused ? 'Sound on' : 'Sound off'; }
+function play() { music.volume = 0.7; var p = music.play(); if (p && p.then) p.then(soundLabel, soundLabel); }
+soundBtn.addEventListener('click', function () { if (music.paused) play(); else { music.pause(); soundLabel(); } });
+music.addEventListener('pause', soundLabel);
+music.addEventListener('play', soundLabel);
+document.addEventListener('visibilitychange', function () { if (document.hidden) music.pause(); });
+
+$('start').addEventListener('click', function () {
+  if (started) return;
+  started = true;
+  $('start').classList.add('gone');
+  setTimeout(function () { $('start').hidden = true; }, 950);
+  soundBtn.hidden = false;
+  play();
+  if (reduced) { T = 44; intro = 0; draw(); }
+});
+$('skip').addEventListener('click', function () { intro = 0; T = END; drag.yaw = drag.pitch = drag.v = 0; draw(); });
+$('replay').addEventListener('click', function () { intro = 0; T = 0; drag.yaw = drag.pitch = drag.v = 0; bursts = []; draw(); });
+
+var down = null;
+canvas.addEventListener('pointerdown', function (e) {
+  down = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, moved: 0, at: performance.now() };
+  drag.v = 0;
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointermove', function (e) {
+  if (!down) return;
+  var dx = e.clientX - down.lx, dy = e.clientY - down.ly, now = performance.now();
+  drag.yaw -= dx * 0.009;
+  drag.pitch = clamp(drag.pitch + dy * 0.004, -0.35, 0.8);
+  drag.v = clamp(-dx * 0.009 / Math.max(0.016, (now - down.at) / 1000), -6, 6);
+  down.moved += Math.abs(dx) + Math.abs(dy);
+  down.lx = e.clientX; down.ly = e.clientY; down.at = now;
+  if (reduced) draw();
+});
+function lift(e) {
+  if (!down) return;
+  var tap = down.moved < 8;
+  if (tap || performance.now() - down.at > 90) drag.v = 0;
+  down = null;
+  if (!tap || e.type !== 'pointerup' || reduced) return;
+  shake = 1;
+  for (var i = 0; i < 16; i++) {
+    bursts.push({ born: T, x: e.clientX + (rnd() - 0.5) * 60, y: e.clientY + (rnd() - 0.5) * 30, vx: (rnd() - 0.5) * 70, vy: 45 + rnd() * 100, w: rnd() * TAU, big: i % 3 === 0 });
+  }
+}
+canvas.addEventListener('pointerup', lift);
+canvas.addEventListener('pointercancel', lift);
+
+resize();
+if (reduced) { waited = 3; draw(); }
+else { draw(); requestAnimationFrame(frame); }
+})();
+</script>
+</body>
+</html>
