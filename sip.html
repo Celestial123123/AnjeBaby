@@ -66,7 +66,6 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; t
   <a class="btn" href="index.html">&larr; Hub</a>
   <button class="btn" id="skip" type="button" hidden>Skip</button>
   <button class="btn" id="replay" type="button" hidden>Watch again</button>
-  <button class="btn" id="sound" type="button" hidden>Sound on</button>
 </nav>
 
 <button class="start" id="start" type="button">
@@ -74,7 +73,6 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; t
   <span>tap to take a sip</span>
 </button>
 
-<audio id="music" src="music/river-flows-in-you.mp3" loop preload="none"></audio>
 
 <script>
 (function () {
@@ -630,21 +628,11 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
-var music = $('music'), soundBtn = $('sound');
-function soundLabel() { soundBtn.textContent = music.paused ? 'Sound on' : 'Sound off'; }
-function play() { music.volume = 0.7; var p = music.play(); if (p && p.then) p.then(soundLabel, soundLabel); }
-soundBtn.addEventListener('click', function () { if (music.paused) play(); else { music.pause(); soundLabel(); } });
-music.addEventListener('pause', soundLabel);
-music.addEventListener('play', soundLabel);
-document.addEventListener('visibilitychange', function () { if (document.hidden) music.pause(); });
-
 $('start').addEventListener('click', function () {
   if (started) return;
   started = true;
   $('start').classList.add('gone');
   setTimeout(function () { $('start').hidden = true; }, 950);
-  soundBtn.hidden = false;
-  play();
   if (reduced) { T = 44; intro = 0; draw(); }
 });
 $('skip').addEventListener('click', function () { intro = 0; T = END; drag.yaw = drag.pitch = drag.v = 0; draw(); });
