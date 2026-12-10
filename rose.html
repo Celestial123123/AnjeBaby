@@ -653,10 +653,9 @@ function open(count) {
 }
 
 /* ─── The jasmine ───
-   From letter 63 the flower is a melati, drawn in characters and turning in
-   three dimensions. Thirty petals, one a day. A petal that has not had its day
-   is folded up into the bud; when its day comes it unfolds. The outer ring goes
-   first, so the closed bud is always what is left in the middle. */
+   From letter 63 the flower is a melati, turning in three dimensions. The whole
+   flower is sketched in line from the first day. Each day one more petal fills
+   in with colour, the outer ring first, until all thirty are on day 92. */
 var JASMINE_AT = 63;
 var JASMINE_PETALS = 30;
 
@@ -688,61 +687,75 @@ var JRINGS = [
 
 function jasmine(canvas, count) {
   var ctx = canvas.getContext('2d');
-  var COLS = 60, ROWS = 46, W = 340, H = 400;   // fewer, bigger characters
-  var CW = W / COLS, CH = H / ROWS;
+  var W = 340, H = 400;
   var CX = W / 2, CY = 132, S = 106;     // where the flower head sits, and its size
   var dpr = Math.min(window.devicePixelRatio || 1, 2);
   canvas.width = W * dpr;
   canvas.height = H * dpr;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.font = 'bold ' + (CH * 1.05).toFixed(1) + 'px ui-monospace, Menlo, Consolas, monospace';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
+  ctx.lineJoin = ctx.lineCap = 'round';
 
-  var RAMP = '-=+*o#%@';      // no faint dots: every character has some weight
-  // dim to bright, for each material
-  var INK = [
-    ['#cfc8b8', '#e6e0d1', '#f8f4e9', '#ffffff'],   // petal
-    ['#d4ae5e', '#ebc977', '#fbdf95', '#ffecb5'],   // heart
-    ['#5f9068', '#76ac7e', '#92c898', '#b4e4b6']    // sepal, stem, leaves
+  // shadow colour and lit colour for each material
+  var PETAL = 0, HEART = 1, GREEN = 2;
+  var TONES = [
+    [[128, 119, 105], [255, 253, 246]],
+    [[160, 124, 52], [255, 226, 150]],
+    [[40, 76, 50], [138, 196, 146]]
   ];
+  var PAPER = [22, 28, 35];              // about what is behind the canvas
+
+  /* gold is how much of the gold tone is mixed into a petal, from 0 to 1 */
+  function colour(kind, lit, filled, gold) {
+    var a = TONES[kind][0], b = TONES[kind][1], t = Math.max(0, Math.min(1, lit));
+    return 'rgb(' + a.map(function (v, i) {
+      var full = v + (b[i] - v) * t;
+      if (gold) {
+        var warm = TONES[HEART][0][i] + (TONES[HEART][1][i] - TONES[HEART][0][i]) * t;
+        full += (warm - full) * gold;
+      }
+      return Math.round(PAPER[i] + (full - PAPER[i]) * filled);
+    }).join(',') + ')';
+  }
 
   function unit(a) {
     var l = Math.hypot(a[0], a[1], a[2]) || 1;
     return [a[0] / l, a[1] / l, a[2] / l];
   }
 
-  /* turn a shape into a cloud of points, each with the way it faces. The
-     facing is measured from the shape itself, from two close neighbours. */
+  /* turn a shape into a net of points, each with the way it faces. The facing
+     is measured from the shape itself, from two close neighbours. */
   function sample(shape, nu, nv) {
-    var out = [], e = 0.001;
+    var points = [], e = 0.001;
     for (var i = 0; i <= nu; i++) {
       for (var j = 0; j <= nv; j++) {
-        var u = i / nu, v = j / nv * 2 - 1;
+        // rows crowd toward the tip, where the outline curves most
+        var u = Math.sin(i / nu * Math.PI / 2), v = j / nv * 2 - 1;
         var a = shape(u, v), b = shape(u + e, v), c = shape(u, v + e);
         var du = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
         var dv = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-        var n = unit([
-          dv[1] * du[2] - dv[2] * du[1],
-          dv[2] * du[0] - dv[0] * du[2],
-          dv[0] * du[1] - dv[1] * du[0]
-        ]);
-        // the rim is marked so it can be shaded apart from the petal under it,
-        // and each petal darkens toward its base, where less light would reach
-        out.push({ p: a, n: n, rim: Math.abs(v) > 0.8 || u > 0.92, ao: 0.45 + 0.55 * u });
+        points.push({
+          p: a,
+          n: unit([
+            dv[1] * du[2] - dv[2] * du[1],
+            dv[2] * du[0] - dv[0] * du[2],
+            dv[0] * du[1] - dv[1] * du[0]
+          ]),
+          // each petal darkens toward its base, where less light would reach
+          ao: 0.55 + 0.45 * u
+        });
       }
     }
-    return out;
+    return { nu: nu, nv: nv, points: points };
   }
 
-  var petal = sample(petalShape, 30, 18);
+  var petal = sample(petalShape, 9, 4);
   var sepal = sample(function (u, v) {
-    return [v * 0.06 * (1 - u), u * 0.5, -0.05 + 0.16 * u * u];
-  }, 24, 3);
+    return [v * 0.06 * (1 - u), u * 0.38, -0.05 + 0.12 * u * u];
+  }, 6, 2);
   var heart = sample(function (u, v) {
     var around = v * Math.PI, up = u * Math.PI / 2;
     return [0.12 * Math.cos(up) * Math.cos(around), 0.12 * Math.cos(up) * Math.sin(around), 0.14 + 0.11 * Math.sin(up)];
-  }, 6, 16);
+  }, 3, 8);
 
   var slots = [];
   JRINGS.forEach(function (ring) {
@@ -750,146 +763,226 @@ function jasmine(canvas, count) {
   });
 
   var open = Math.max(0, Math.min(count, JASMINE_PETALS));
-  var yaw = 0, pitch = 1.08;
-  var depth = new Float32Array(COLS * ROWS);
-  var cell = new Array(COLS * ROWS);
+  /* yaw spins the flower on its own stem. It is round, so that alone barely
+     shows; turn swings the face from side to side, and pitch tips it. */
+  // start the spin so that today's petal is facing her when it fills in
+  var yaw = open ? Math.PI - slots[open - 1].turn - 0.00022 * 5000 : 0;
+  var pitch = 1.08, turn = 0, sway = 0;
   var LIGHT = unit([-0.45, 0.55, 0.7]);
-  var cp = Math.cos(pitch), sp = Math.sin(pitch);
+  var cp, sp, cw, sw;
 
-  /* place one cloud: scale, tip it up, push it out from the middle, swing it
+  function between(low, high, x) { return Math.max(low, Math.min(high, x)); }
+  var sheets = [];
+
+  /* Each petal, leaf and sepal is kept as one sheet and drawn whole, one over
+     another. Sorting their small pieces all together let neighbouring petals
+     slice into each other. bias pushes a sheet back in the order. */
+  function cut(nu, nv, v, kind, filled, gold, bias) {
+    var n = nv + 1, pieces = [], edge = [], near = 0, i, j;
+    for (i = 0; i < nu; i++) {
+      for (j = 0; j < nv; j++) {
+        var a = v[i * n + j], b = v[(i + 1) * n + j], c = v[(i + 1) * n + j + 1], d = v[i * n + j + 1];
+        pieces.push({
+          a: a, b: b, c: c, d: d,
+          near: (a.near + b.near + c.near + d.near) / 4,
+          lit: (a.lit + b.lit + c.lit + d.lit) / 4
+        });
+      }
+    }
+    pieces.sort(function (p, q) { return p.near - q.near; });
+
+    // the outline: up the left side, across the tip, back down the right
+    for (i = 0; i <= nu; i++) edge.push(v[i * n]);
+    for (j = 1; j <= nv; j++) edge.push(v[nu * n + j]);
+    for (i = nu - 1; i >= 0; i--) edge.push(v[i * n + nv]);
+
+    v.forEach(function (q) { near += q.near; });
+    sheets.push({
+      pieces: pieces, edge: edge, kind: kind, filled: filled, gold: gold,
+      near: near / v.length + (bias || 0)
+    });
+  }
+
+  /* place one net: scale, tip it up, push it out from the middle, swing it
      round, then look at it from above and a little in front */
-  function place(cloud, kind, scale, tilt, turn, base, lift, glow) {
+  function place(net, kind, scale, tilt, turn, base, lift, glow, filled, gold, bias) {
     var ct = Math.cos(tilt), st = Math.sin(tilt);
     var ca = Math.cos(turn + yaw), sa = Math.sin(turn + yaw);
 
-    for (var i = 0; i < cloud.length; i++) {
-      var q = cloud[i], x = q.p[0] * scale, y = q.p[1] * scale, z = q.p[2] * scale;
+    cut(net.nu, net.nv, net.points.map(function (q) {
+      var x = q.p[0] * scale, y = q.p[1] * scale, z = q.p[2] * scale;
       var y1 = y * ct - z * st + base, z1 = y * st + z * ct + lift;
       var X = x * ca - y1 * sa, Y = x * sa + y1 * ca;
       var up = Y * sp + z1 * cp, near = -Y * cp + z1 * sp;
-
+      var side = X * cw + near * sw;      // swing the whole head round
+      near = near * cw - X * sw;
+      X = side;
       var k = 3.6 / (3.6 - near);
-      var col = Math.floor((CX + X * k * S) / CW);
-      var row = Math.floor((CY - (up - 0.12) * k * S) / CH);
-      if (col < 0 || col >= COLS || row < 0 || row >= ROWS) continue;
-
-      var at = row * COLS + col;
-      if (near <= depth[at]) continue;
-      depth[at] = near;
 
       var ny = q.n[1] * ct - q.n[2] * st, nz = q.n[1] * st + q.n[2] * ct;
       var nX = q.n[0] * ca - ny * sa, nY = q.n[0] * sa + ny * ca;
       var nUp = nY * sp + nz * cp, nNear = -nY * cp + nz * sp;
+      var nSide = nX * cw + nNear * sw;
+      nNear = nNear * cw - nX * sw;
+      nX = nSide;
       var face = nNear < 0 ? -1 : 1;      // a petal has two sides
       var lit = Math.max(0, face * (nX * LIGHT[0] + nUp * LIGHT[1] + nNear * LIGHT[2]));
-      lit = (0.12 + 0.88 * lit) * q.ao * (glow || 1);
-      if (q.rim) lit = kind === 0 ? lit * 0.35 : lit;    // a soft outline
-      cell[at] = [kind, Math.min(0.999, lit)];
-    }
+
+      return {
+        x: CX + X * k * S,
+        y: CY - (up - 0.12) * k * S,
+        near: near,
+        lit: (0.3 + 0.8 * lit) * q.ao * glow
+      };
+    }), kind, filled, gold, bias);
   }
 
   /* the stem and its two leaves, laid out like the rose's. They are measured
-     in pixels down from the middle of the flower, and always sit behind it.
-     [px, py, pz] is right, down and toward her. */
-  function dot(px, py, pz, lit) {
-    var col = Math.floor((CX + px) / CW), row = Math.floor((CY + py) / CH);
-    if (col < 0 || col >= COLS || row < 0 || row >= ROWS) return;
-    var at = row * COLS + col, near = pz / S - 2;
-    if (near <= depth[at]) return;
-    depth[at] = near;
-    cell[at] = [2, Math.max(0, Math.min(0.999, lit))];
+     in pixels from the middle of the flower, and always sit behind it. */
+  function flat(nu, nv, at) {
+    var v = [];
+    for (var i = 0; i <= nu; i++) {
+      for (var j = 0; j <= nv; j++) v.push(at(i / nu, j / nv * 2 - 1));
+    }
+    cut(nu, nv, v, GREEN, 1);
   }
 
   function bend(py) { return 7 * Math.sin(py / 70); }   // the stem is not a ruler
 
   /* side is -1 for left and 1 for right; the leaf swings a little as it turns */
-  function leaf(side, from, length, lift) {
+  function leaf(side, from, length, rise) {
     var swing = 0.55 * Math.sin(yaw + side);
-    for (var i = 0; i <= 60; i++) {
-      var u = i / 60, wide = 21 * Math.pow(Math.sin(Math.PI * u), 0.8);
-      for (var j = -12; j <= 12; j++) {
-        var v = j / 12, out = u * length;
-        var rib = Math.abs(v) < 0.1;
-        dot(bend(from) + side * out * Math.cos(swing),
-            from - lift * Math.sin(u * Math.PI / 2) + v * wide,
-            out * Math.sin(swing),
-            rib ? 0.95 : (v < 0 ? 0.62 : 0.38) + (Math.abs(v) > 0.85 ? -0.2 : 0));
-      }
-    }
+    flat(10, 4, function (u, v) {
+      var wide = 21 * Math.pow(Math.max(0, Math.sin(Math.PI * u)), 0.8), out = u * length;
+      return {
+        x: CX + bend(from) + side * out * Math.cos(swing),
+        y: CY + from - rise * Math.sin(u * Math.PI / 2) + v * wide,
+        near: -1.9 + out * Math.sin(swing) / 600,
+        lit: v < 0 ? 0.66 : 0.42
+      };
+    });
   }
 
-  function stem() {
-    for (var py = 0; py < H - CY - 3; py += 2) {
-      for (var j = -4; j <= 4; j++) dot(bend(py) + j, py, 4 - Math.abs(j), 0.62 - j * 0.07);
-    }
-    leaf(-1, 208, 92, 18);
-    leaf(1, 236, 96, 12);
-  }
-
-  /* how far each petal has unfolded: 0 folded in the bud, 1 open */
+  /* The page opens on a closed bud, which unfurls a ring at a time from the
+     outside in. Inner petals stay closed until the ones around them are out of
+     the way, so none of them pushes through another. */
   var born = 0;
-  function unfolded(i, now) {
-    if (i >= open) return 0;
+  function ease(now, start, length) {
     if (REDUCED) return 1;
-    var t = Math.min(1, Math.max(0, (now - born - 300 - i * 70) / 1200));
+    var t = born ? Math.min(1, Math.max(0, (now - born - start) / length)) : 0;
     return t * t * (3 - 2 * t);
   }
 
-  function draw(now) {
-    depth.fill(-1e9);
-    cell.fill(null);
-    stem();
+  // petals of one ring move almost together, so the flower stays round
+  function opensAt(i) { return 300 + JRINGS.indexOf(slots[i].ring) * 550 + i * 8; }
 
-    for (var s = 0; s < 8; s++) place(sepal, 2, 0.95, -0.12, s / 8 * Math.PI * 2 + 0.2, 0.1, -0.04, 0.55);
-
-    slots.forEach(function (slot, i) {
-      var r = slot.ring, o = unfolded(i, now);
-      // folded: nearly upright, shorter and held close
-      place(petal, 0,
-        r.size * (0.72 + 0.28 * o),
-        1.42 + (r.tilt - 1.42) * o,
-        slot.turn,
-        0.04 + (r.base - 0.04) * o,
-        r.lift,
-        r.glow);
-    });
-
-    place(heart, 1, 1, 0, 0, 0, 0.08);
-
-    ctx.clearRect(0, 0, W, H);
-    for (var at = 0; at < cell.length; at++) {
-      var c = cell[at];
-      if (!c) continue;
-      // lift the shadows, so the darkest side is still easy to see
-      var shade = 0.2 + 0.8 * c[1];
-      var ch = RAMP.charAt(Math.floor(shade * RAMP.length));
-      var x = (at % COLS + 0.5) * CW, y = (Math.floor(at / COLS) + 0.5) * CH;
-      ctx.fillStyle = INK[c[0]][Math.floor(shade * 4)];
-      ctx.fillText(ch, x, y);
-      ctx.fillText(ch, x + 0.4, y);      // struck twice for thicker strokes
-    }
+  /* 0 is only a sketch, 1 is full colour. Today's petal opens as a sketch,
+     then fills white with a little gold in it, so she can see which is new. */
+  function filled(i, now) {
+    if (i >= open) return 0;
+    if (i < open - 1) return 1;
+    return ease(now, opensAt(JASMINE_PETALS - 1) + 1300, 900);
   }
 
-  var seen = true, last = 0, held = null;
+  // how much gold stays on a petal; only today's has any
+  function gilt(i) { return i === open - 1 ? 0.4 : 0; }
+
+  function trace(points) {
+    ctx.beginPath();
+    points.forEach(function (p, i) {
+      if (i) ctx.lineTo(p.x, p.y);
+      else ctx.moveTo(p.x, p.y);
+    });
+  }
+
+  function paint(sheet) {
+    var sketch = sheet.filled < 0.02;
+
+    /* a sketched petal rubs out what is behind it rather than painting over
+       it, so the page's own background shows through */
+    ctx.globalCompositeOperation = sketch ? 'destination-out' : 'source-over';
+    ctx.lineWidth = 0.7;
+    sheet.pieces.forEach(function (f) {
+      ctx.fillStyle = ctx.strokeStyle = sketch ? '#000' : colour(sheet.kind, f.lit, sheet.filled, sheet.gold);
+      trace([f.a, f.b, f.c, f.d]);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();                       // closes the hairline between pieces
+    });
+    ctx.globalCompositeOperation = 'source-over';
+
+    if (sheet.kind !== PETAL) return;
+    // one clean outline: pale on a sketched petal, a soft shadow on a filled one
+    ctx.strokeStyle = sheet.filled < 0.5 ? 'rgba(246, 241, 228, 0.6)' : 'rgba(60, 55, 45, 0.45)';
+    ctx.lineWidth = 1;
+    trace(sheet.edge);
+    ctx.stroke();
+  }
+
+  function draw(now) {
+    sheets.length = 0;
+    cp = Math.cos(pitch);
+    sp = Math.sin(pitch);
+    var angle = between(-0.9, 0.9, turn + 0.4 * Math.sin(sway));
+    cw = Math.cos(angle);
+    sw = Math.sin(angle);
+
+    flat(14, 2, function (u, v) {
+      var py = u * (H - CY - 6);
+      return { x: CX + bend(py) + v * 4, y: CY + py, near: -3, lit: 0.62 - v * 0.25 };
+    });
+    leaf(-1, 208, 92, 18);
+    leaf(1, 236, 96, 12);
+
+    // the sepals sit under the whole head, so they always go down first
+    for (var s = 0; s < 8; s++) place(sepal, GREEN, 0.95, -0.12, s / 8 * Math.PI * 2 + 0.2, 0.1, -0.04, 0.7, 1, 0, -1.2);
+    slots.forEach(function (slot, i) {
+      var r = slot.ring, o = ease(now, opensAt(i), 1500);
+      // closed: nearly upright, shorter and held close to the middle
+      place(petal, PETAL,
+        r.size * (0.6 + 0.4 * o),
+        1.45 + (r.tilt - 1.45) * o,
+        slot.turn,
+        r.base * (0.4 + 0.6 * o),
+        r.lift, r.glow, filled(i, now), gilt(i));
+    });
+    // the centre comes up on top as the last ring around it opens
+    place(heart, HEART, 1, 0, 0, 0, 0.08, 1, 1, 0, 0.65 * ease(now, opensAt(JASMINE_PETALS - 1), 1500) - 0.3);
+
+    // far sheets first, so nearer ones lie cleanly on top
+    sheets.sort(function (a, b) { return a.near - b.near; });
+
+    ctx.clearRect(0, 0, W, H);
+    sheets.forEach(paint);
+  }
+
+  var seen = true, last = 0, held = null, heldY = 0;
 
   function frame(now) {
     requestAnimationFrame(frame);
     if (!born) born = now;
     // about 24 frames a second, and nothing at all while it is out of sight
     if (!seen || document.hidden || now - last < 41) return;
-    if (held === null) yaw += Math.min(now - last, 100) * 0.00022;
+    if (held === null) {
+      var step = Math.min(now - last, 100);
+      yaw += step * 0.00022;
+      if (now - born > 3500) sway += step * 0.0007;   // hold still while it opens
+    }
     last = now;
     draw(now);
   }
 
   canvas.addEventListener('pointerdown', function (e) {
     held = e.clientX;
+    heldY = e.clientY;
     canvas.setPointerCapture(e.pointerId);
   });
   canvas.addEventListener('pointermove', function (e) {
     if (held === null) return;
-    yaw -= (e.clientX - held) * 0.012;
+    turn = between(-0.9, 0.9, turn + (e.clientX - held) * 0.008);
+    pitch = between(0.35, 1.5, pitch + (e.clientY - heldY) * 0.008);
     held = e.clientX;
+    heldY = e.clientY;
     if (REDUCED) draw(0);
   });
   function letGo() { held = null; }
@@ -900,8 +993,8 @@ function jasmine(canvas, count) {
     new IntersectionObserver(function (e) { seen = e[e.length - 1].isIntersecting; }).observe(canvas);
   }
 
-  if (REDUCED) draw(0);
-  else requestAnimationFrame(frame);
+  draw(0);
+  if (!REDUCED) requestAnimationFrame(frame);
 }
 
 /* ─── Dates ───
