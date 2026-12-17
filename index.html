@@ -1,11 +1,20 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Jasmine Hub</title>
 <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#f4567a">
+<meta name="theme-color" content="#1e1219">
+<script>
+/* Dark unless light was chosen before. Runs before first paint, so no flash. */
+(function () {
+  var t = 'dark';
+  try { if (localStorage.getItem('hub-theme') === 'light') t = 'light'; } catch (e) {}
+  document.documentElement.dataset.theme = t;
+  if (t === 'light') document.querySelector('meta[name="theme-color"]').content = '#f4567a';
+})();
+</script>
 <link rel="icon" href="icons/favicon.png">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -931,6 +940,73 @@ body {
 .card:nth-child(13) { animation-delay: 0.65s; }
 .card:nth-child(14) { animation-delay: 0.70s; }
 .card:nth-child(15) { animation-delay: 0.75s; }
+
+/* ===== Theme switch ===== */
+.theme-row { margin-top: 14px; }
+.theme-switch {
+  position: relative;
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 50px;
+  border: 1px solid var(--glass-border);
+  background: var(--glass);
+  box-shadow: 0 4px 18px rgba(244, 86, 122, 0.1);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.theme-switch:focus-visible { outline: 2px solid var(--rose-400); outline-offset: 2px; }
+.theme-switch::after { content: ''; position: absolute; inset: -5px; }
+.theme-switch i {
+  position: relative;
+  width: 38px; height: 28px;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  color: var(--text-soft);
+  transition: color 0.25s ease;
+}
+.theme-thumb {
+  position: absolute;
+  top: 4px; left: 4px;
+  width: 38px; height: 28px;
+  border-radius: 50px;
+  background: linear-gradient(135deg, var(--rose-400), var(--rose-500));
+  transition: transform 0.25s cubic-bezier(0.32, 0.72, 0, 1);
+}
+[data-theme="dark"] .theme-thumb { transform: translateX(42px); }
+[data-theme="light"] .theme-switch .fa-sun,
+[data-theme="dark"] .theme-switch .fa-moon { color: #fff; }
+@media (prefers-reduced-motion: reduce) {
+  .theme-thumb, .theme-switch i { transition: none; }
+}
+
+/* ===== Dark theme (default). Light is the unscoped styling above. ===== */
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --cream: #1e1219;
+  --glass: rgba(58, 35, 48, 0.72);
+  --glass-border: rgba(255, 173, 197, 0.16);
+  --text: #f7e9ee;
+  --text-soft: #c3a5b1;
+  --rose-200: rgba(255, 173, 197, 0.35);
+  --shadow: 0 8px 32px rgba(0, 0, 0, 0.28);
+  --shadow-hover: 0 16px 48px rgba(0, 0, 0, 0.42);
+}
+[data-theme="dark"] :is(.card-date, .new-card-date, .vent-body p) { color: #c9adb8; }
+[data-theme="dark"] :is(.vent-eyebrow, .vent-cta) { color: #9db8e6; }
+[data-theme="dark"] .vent-panel { background: linear-gradient(135deg, #27304a, #31293f); }
+[data-theme="dark"] .vent-panel::after { opacity: 0.12; }
+[data-theme="dark"] .avatar-inner { background: linear-gradient(145deg, #3b2230, #4a2838); }
+[data-theme="dark"] .avatar-inner::before { opacity: 0.15; }
+[data-theme="dark"] .card[data-category] .card-link { filter: brightness(1.45); }
+[data-theme="dark"] :is(.card-icon, .new-card-icon, .pin-icon, .vent-icon, .badge:not(.badge-new)) { filter: brightness(0.88); }
+[data-theme="dark"] .pin-icon { border-color: rgba(255, 255, 255, 0.2); }
+[data-theme="dark"] :is(.card, .new-card)[data-category] { border-color: rgba(255, 173, 197, 0.16); }
+[data-theme="dark"] :is(.card, .new-card)[data-category="anniversary"] { background: linear-gradient(145deg, #4d2634, #402330 48%, #4a3527); }
+[data-theme="dark"] :is(.card, .new-card)[data-category="special"]     { background: linear-gradient(145deg, #362a4f, #31263f 48%, #4b2739); }
+[data-theme="dark"] :is(.card, .new-card)[data-category="messages"]    { background: linear-gradient(145deg, #4f2933, #43272b 48%, #543421); }
+[data-theme="dark"] :is(.card, .new-card)[data-category="apology"]     { background: linear-gradient(145deg, #32294e, #2f263f 48%, #482739); }
 </style>
 </head>
 <body>
@@ -966,6 +1042,13 @@ body {
       <i class="fas fa-heart"></i>
       <span class="together-count" id="togetherCount"></span>
       <span class="together-label">days together</span>
+    </div>
+    <div class="theme-row">
+      <button class="theme-switch" id="themeSwitch" type="button" role="switch" aria-label="Dark mode">
+        <span class="theme-thumb"></span>
+        <i class="fas fa-sun" aria-hidden="true"></i>
+        <i class="fas fa-moon" aria-hidden="true"></i>
+      </button>
     </div>
   </header>
 
@@ -1866,6 +1949,24 @@ body {
       activeFilter = btn.dataset.filter;
       applyFilters();
     });
+  });
+})();
+
+/* ── Light / dark switch. The saved choice is read by the script in <head>. ── */
+(function () {
+  var root = document.documentElement;
+  var btn = document.getElementById('themeSwitch');
+  var meta = document.querySelector('meta[name="theme-color"]');
+  function apply(t) {
+    root.dataset.theme = t;
+    btn.setAttribute('aria-checked', t === 'dark');
+    meta.content = t === 'dark' ? '#1e1219' : '#f4567a';
+  }
+  apply(root.dataset.theme);
+  btn.addEventListener('click', function () {
+    var t = root.dataset.theme === 'dark' ? 'light' : 'dark';
+    apply(t);
+    try { localStorage.setItem('hub-theme', t); } catch (e) {}
   });
 })();
 
