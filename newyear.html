@@ -167,6 +167,7 @@ var MIDNIGHT=params.has('in')?Date.now()+Number(params.get('in'))*1000:new Date(
 var M=[
  ['The Airport','25 DEC 2025','Imagess/image11.jpg','1month.html','You were too shy to come over, so I walked to you.'],
  ['The Question','31 JAN 2026','ValentinesImages/picture1.png','2months.html','I asked, and you said yes.'],
+ ['Good Mornings','FEB 2026','ValentinesImages/picture2.png','','Every day starts with you.'],
  ['Fries and Runways','MARCH 2026','3months/image2.png','3Months.html','Fries, planes, and conversations that never seemed to end.'],
  ['The Boarding Pass','APRIL 2026','4months/image1.jpg','4months.html','Wherever we are going, I want us on the same flight.'],
  ['The Dragon in the Box','MAY 2026','Imagess/dragonbox.jpg','5months.html','Soft because you are soft with me, and a dragon because you are strong.'],
@@ -367,7 +368,7 @@ function clock(){
 
 /* ── rewind ── */
 var cur=0,stage=$('#stage'),cards=[];
-var EXTRA={2:'3months/image1.png',4:'1year/egg-hatch.png'}; /* months that show a second photo */
+var EXTRA={3:'3months/image1.png',5:'1year/egg-hatch.png'}; /* months that show a second photo */
 var rows=[0,1,2].map(function(){var d=document.createElement('div');$('#grid').appendChild(d);return d});
 M.forEach(function(m,i){
   var c=document.createElement('article');c.className='card';
@@ -383,7 +384,7 @@ M.forEach(function(m,i){
   im.onload=function(){a.style.setProperty('--ar',(im.naturalWidth/im.naturalHeight).toFixed(3))};
   a.appendChild(im);
   a.style.cssText='--ar:.75;--x:'+((i%4-1.5)*130)+'px;--y:'+((Math.floor(i/4)-1)*170)+'px;--r:'+((Math.random()-.5)*90)+'deg;animation-delay:'+(i*.08)+'s';
-  rows[Math.floor(i/4)].appendChild(a);
+  rows[i<5?0:i<9?1:2].appendChild(a);
 });
 function load(el){
   if(!el)return;
@@ -397,12 +398,12 @@ function layout(){
     c.inert=d!==0;
     if(d>=-1&&d<=2)load(c);
   });
-  $('#num').textContent=(cur+1)+' of 12';
+  $('#num').textContent=(cur+1)+' of '+M.length;
   [].forEach.call($('#dots').children,function(x,i){x.classList.toggle('on',i===cur)});
   $('#prev').disabled=cur===0;
 }
 function step(n){
-  if(cur+n>11)return finale();
+  if(cur+n>=M.length)return finale();
   if(cur+n<0)return layout();
   cur+=n;layout();sfx.swish();
   if(!REDUCED){var r=stage.getBoundingClientRect();for(var i=0;i<26;i++)spark(r.left+Math.random()*r.width,r.top+r.height*.75,(Math.random()-.5)*3,-Math.random()*3,'#ffd37a',50,1.8)}
